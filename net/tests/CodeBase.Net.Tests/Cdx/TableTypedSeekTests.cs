@@ -202,6 +202,22 @@ public sealed class TableTypedSeekTests
     }
 
     [Fact]
+    public void ANullableTagComparesTheWholeValueBehindItsNullByte()
+    {
+        // The null byte lengthens the search by one. Counted short, the value's last byte would drop
+        // out of the comparison and the seek would land on the first key sharing the rest.
+        (CodeBaseEngine engine, Table table) = Open(
+            new KeyField("NAME", 'C', 6, Nullable: true),
+            [Text("APPLE1"), Text("APPLE2")],
+            [([0x80, .. Text("APPLE1")], 1), ([0x80, .. Text("APPLE2")], 2)]);
+        using (engine)
+        {
+            table.Seek("APPLE2").Should().Be(GoResult.Ok);
+            table.RecordNumber.Should().Be(2);
+        }
+    }
+
+    [Fact]
     public void ANullableIntegerTagIsSoughtBehindItsNullByteToo()
     {
         (CodeBaseEngine engine, Table table) = Open(

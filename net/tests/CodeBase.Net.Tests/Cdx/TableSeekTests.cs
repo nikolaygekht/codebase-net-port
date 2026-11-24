@@ -77,6 +77,7 @@ public sealed class TableSeekTests
     [InlineData("Top")]
     [InlineData("Bottom")]
     [InlineData("SelectTag")]
+    [InlineData("DropCachedBlocks")]
     public void AMoveThatIsNotASeek_EndsTheSearch(string move)
     {
         // The rule that keeps SeekNext honest: it continues a search, and a search belongs to the
@@ -93,6 +94,7 @@ public sealed class TableSeekTests
                 case "Go": table.Go(1); break;
                 case "Top": table.Top(); break;
                 case "Bottom": table.Bottom(); break;
+                case "DropCachedBlocks": table.DropCachedBlocks(); break;
                 default: table.SelectTag(table.Tags[0]); break;
             }
 
@@ -167,6 +169,63 @@ public sealed class TableSeekTests
             Action act = () => table.Seek(42.0);
 
             act.Should().Throw<CodeBaseException>().WithMessage("*Character*");
+        }
+    }
+
+    // ------------------------------------------------------- an entry naming no record of the table
+
+    // An entry for record 9 in a two-record table is legitimate under concurrency (d4skip.c:1296-1308).
+    // A seek that lands on it carries on the way it was searching, to the next entry naming a record.
+
+    [Fact]
+    public void SeekAtOrAfter_LandingOnAnEntryPastTheTable_CarriesOnForwards()
+    {
+        (CodeBaseEngine engine, Table table) = IndexedTableImage.Open(
+            ["ALPHA", "BRAVO"],
+            [("ALPHA", 1), ("BEFORE", 9), ("BRAVO", 2)],
+            encoding: System.Text.Encoding.Latin1);
+        using (engine)
+        using (table)
+        {
+            table.SelectTag(table.Tags[0]);
+
+            table.SeekAtOrAfter("B").Should().Be(SeekResult.After);
+            table.RecordNumber.Should().Be(2);
+        }
+    }
+
+    [Fact]
+    public void SeekAtOrBefore_LandingOnAnEntryPastTheTable_CarriesOnBackwards()
+    {
+        (CodeBaseEngine engine, Table table) = IndexedTableImage.Open(
+            ["ALPHA", "BRAVO"],
+            [("ALPHA", 1), ("BEFORE", 9), ("BRAVO", 2)],
+            encoding: System.Text.Encoding.Latin1);
+        using (engine)
+        using (table)
+        {
+            table.SelectTag(table.Tags[0]);
+
+            table.SeekAtOrBefore("BEZ").Should().Be(SeekResult.Before);
+            table.RecordNumber.Should().Be(1);
+        }
+    }
+
+    [Fact]
+    public void SeekNext_LandingOnAnEntryPastTheTable_CarriesOnForwards()
+    {
+        (CodeBaseEngine engine, Table table) = IndexedTableImage.Open(
+            ["BRAVO", "BRAVO"],
+            [("BRAVO", 1), ("BRAVO", 9), ("BRAVO", 2)],
+            encoding: System.Text.Encoding.Latin1);
+        using (engine)
+        using (table)
+        {
+            table.SelectTag(table.Tags[0]);
+            table.Seek("BRAVO").Should().Be(GoResult.Ok);
+
+            table.SeekNext().Should().Be(GoResult.Ok);
+            table.RecordNumber.Should().Be(2);
         }
     }
 }

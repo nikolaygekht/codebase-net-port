@@ -641,7 +641,7 @@ public sealed class Table : IDisposable
     /// and the cursor does not move when the seek is refused.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>
+    /// <value>
     /// A whole-key match: the value is padded to the tag's key width, so seeking SMITH finds SMITH
     /// and not SMITHSON. Use [clink=CodeBase.Net.Table.SeekPrefix]SeekPrefix[/clink] for that.
     ///
@@ -661,7 +661,7 @@ public sealed class Table : IDisposable
     /// [clink=CodeBase.Net.Table.Go]Go[/clink] already does past the end of the table. A caller that
     /// wants the neighbour asks for it by name, with
     /// [clink=CodeBase.Net.Table.SeekAtOrAfter]SeekAtOrAfter[/clink].
-    /// </remarks>
+    /// </value>
     public GoResult Seek(string value) => Exact(Search(value, prefix: false));
 
     /// <summary>
@@ -671,7 +671,7 @@ public sealed class Table : IDisposable
     /// <returns>Ok with the cursor on the first match, or NoRecord when there is none.</returns>
     /// <exception cref="CodeBaseException">No tag is selected, or its keys are not text.</exception>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>
+    /// <value>
     /// Seeking the prefix SMITH finds SMITH, SMITHSON and SMITHERS alike, and
     /// [clink=CodeBase.Net.Table.SeekNext]SeekNext[/clink] walks the rest of them.
     ///
@@ -679,7 +679,7 @@ public sealed class Table : IDisposable
     /// [clink=CodeBase.Net.Table.Seek]Seek[/clink] on purpose. The reference decides between the two
     /// meanings by whether the caller's value carried trailing blanks, which makes one call mean
     /// opposite things depending on invisible whitespace.
-    /// </remarks>
+    /// </value>
     public GoResult SeekPrefix(string value) => Exact(Search(value, prefix: true));
 
     /// <summary>
@@ -689,7 +689,7 @@ public sealed class Table : IDisposable
     /// <returns>Found, After with the cursor on the next record up, or Eof when there is none.</returns>
     /// <exception cref="CodeBaseException">No tag is selected, or its keys are not text.</exception>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>The start of a forward scan, and one end of a range.</remarks>
+    /// <value>The start of a forward scan, and one end of a range.</value>
     public SeekResult SeekAtOrAfter(string value) => Position(Search(value, prefix: false), forwards: true);
 
     /// <summary>
@@ -699,7 +699,7 @@ public sealed class Table : IDisposable
     /// <returns>Found, Before with the cursor on the last record short of it, or Bof.</returns>
     /// <exception cref="CodeBaseException">No tag is selected, or its keys are not text.</exception>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>A range's other end, walked back to with Skip.</remarks>
+    /// <value>A range's other end, walked back to with Skip.</value>
     public SeekResult SeekAtOrBefore(string value) => Position(Search(value, prefix: false), forwards: false);
 
     /// <summary>Moves to the record whose key is exactly a number.</summary>
@@ -805,11 +805,11 @@ public sealed class Table : IDisposable
     /// <returns>Ok with the cursor on it, or NoRecord when the matches have run out.</returns>
     /// <exception cref="CodeBaseException">No search is running, or no tag is selected.</exception>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>
+    /// <value>
     /// Continues whichever seek last ran, so a run of equal keys or a prefix's matches are walked
     /// without repeating the value. Any move that is not a seek ends the search, so this cannot
     /// quietly continue one the caller has stepped away from.
-    /// </remarks>
+    /// </value>
     public GoResult SeekNext() => Continue(forwards: true);
 
     /// <summary>
@@ -1008,6 +1008,32 @@ public sealed class Table : IDisposable
     ///
     /// Records come out in the table's selected tag's order, or in record-number order when no tag is
     /// selected, and which one a caller wants is said by selecting a tag before moving the query.
+    ///
+    /// The records are always those a full scan of the same filter returns, in the same order. Two
+    /// defects of the C library's optimizer are not reproduced: it inverts a range whose constant is
+    /// written first when that comparison sits inside a larger expression, and it checks again some
+    /// terms its tags already answered (ADR-53).
+    ///
+    /// A term no tag may answer is checked on each candidate record instead, which gives the same
+    /// records more slowly. That is a term over a collated tag, whose keys are not in the byte order
+    /// the filter compares in -- the C library uses such a tag and returns the wrong records (ADR-59);
+    /// a filtered or a unique tag; a negation; an [c].OR.[/c] one of whose sides no tag answers; and,
+    /// unless [clink=CodeBase.Net.CodeBaseEngine.QueryTagScope]QueryTagScope[/clink] is widened, an
+    /// integer, currency or datetime tag. Widened, a constant such a tag cannot hold exactly, such as
+    /// 2.5 against an integer tag, is checked per record too.
+    ///
+    /// The filter is written in the expression language CodeBase reads, together with the functions
+    /// Visual FoxPro adds to it -- [c]ABS[/c], [c]MOD[/c], [c]LOWER[/c], [c]PROPER[/c] and the rest --
+    /// because an index Visual FoxPro wrote can carry them (ADR-43). Where the two engines share an
+    /// operator and answer differently, CodeBase's answer is kept: [c]=[/c] between strings compares as
+    /// many characters as the shorter operand holds, so both [c]NAME = "SM"[/c] and [c]"SM" = NAME[/c]
+    /// hold for SMITH, where Visual FoxPro under SET EXACT OFF compares to the end of the right operand
+    /// and finds the second false; and a division by zero is zero (ADR-45, ADR-50).
+    ///
+    /// Each record is checked as though the filter had been compiled for it alone. The C library lets
+    /// a null carry from one record to the next through a computed term, so that, for one, it answers
+    /// [c].NOT.(QTY = 0)[/c] false on every record after the first whose QTY is null; this library
+    /// does not (ADR-61).
     ///
     /// [c]UPPER[/c] and [c]LOWER[/c] change case by the table's own code page, and an unmarked
     /// table's by the ASCII letters alone unless [c]CodeBaseEngine.DefaultEncoding[/c] is set. A tag
@@ -1432,7 +1458,7 @@ public sealed class Table : IDisposable
     /// </summary>
     /// <returns>How many blocks were given up, which is zero when nothing was being cached.</returns>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>
+    /// <value>
     /// [c]d4freeBlocks[/c] ([c]d4index.c:29[/c]), and it has **two halves** because this port holds
     /// blocks in two places. One is the engine's pool, shared by every file. The other is the block a
     /// parked tag cursor is sitting on, which is its own copy of those bytes and would otherwise keep
@@ -1440,7 +1466,7 @@ public sealed class Table : IDisposable
     /// reading stale bytes while the record path read fresh ones, which is worse than doing neither.
     ///
     /// The engine's own [c]DropCachedBlocks[/c] drops every table's; this drops one table's.
-    /// </remarks>
+    /// </value>
     public int DropCachedBlocks()
     {
         using Hold hold = Enter();
@@ -1457,7 +1483,7 @@ public sealed class Table : IDisposable
     /// Reads this table's files again, from the record the cursor is on outwards.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
-    /// <remarks>
+    /// <value>
     /// [c]d4refresh[/c] ([c]D4FRESH.C:130-175[/c]) without its lock branch. The reference can skip the
     /// work when a lock proves nothing may have changed; this library holds no locks, so it always does
     /// it, which is slower and honest. That branch arrives with the locking capability rather than being
@@ -1473,7 +1499,7 @@ public sealed class Table : IDisposable
     ///
     /// It is not a promise of currency and cannot be one until locking exists: it says "forget what you
     /// saw", and another process may write between this call and the next read.
-    /// </remarks>
+    /// </value>
     public void Refresh()
     {
         using Hold hold = Enter();

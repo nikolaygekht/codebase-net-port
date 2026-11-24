@@ -1,6 +1,6 @@
 # Project state
 
-**Updated:** 2026-11-15 · **step 013 (`013-coverage-audit`) is in progress. 7a-13 and 7a-15 are committed, not pushed: `GENERAL` means VFP's weights on the thirteen code pages VFP has it on, eleven tables recovered from VFP's own keys, cp850's thorn as VFP keys it (ADR-86, the `VFPG` cases); and every VFP named collation is read on the 51 (collation, code page) pairs VFP builds, RUSSIAN first (ADR-87) and then the rest, Czech CH, Hungarian DZS and the other contractions included (ADR-88, cases `VFP<NAM><cp>`); `crap4csharp` run on both once the CPU was free. 7a-12 is committed, not pushed: collated Unicode keys — `W`/`O` tags under GENERAL or Avaya — read and sought as CodeBase keys them, a prefix by its heads where CodeBase searches nothing (ADR-85, new C-generated case `WGEN`). 7a-11 is committed, not pushed: CodeBase's own `CBnnnnn` collations — Croatian, Spanish, Avaya, GENERAL by name — read and sought, weighed by their ordinal, `CB00004` refused (ADR-84, new C-generated case `CBCOLL`: `CBCP1250`, `CBCP1252`, `CBCP850`). 7a-10 is committed, not pushed: `PROPER` added, a word beginning after white space only, as VFP's keys over every byte show (ADR-83, new case `VFPPROP`). 7a-9 is committed, not pushed: `MOD` by zero and `SQRT` below zero raise as VFP does (ADR-81), with VFP's laziness in `IIF`/`AND`/`OR` so its guards hold, and the VFP band answers null for a null operand, closing a wrong record set (ADR-82) — witnessed by `vfpband.prg`, new case `VFPBAND`. Before them, its plan, sub-steps 1–7 and 7a-1 to 7a-8 (long field names read, ADR-72; `RECNO()` tags, ADR-73, with a seek defect fixed on the way; the date-picture refusal ADR-42 promised, a wrong record set closed, ADR-74; CodeBase's `'7'` datetime with milliseconds read and keyed, ADR-75; the `'W'`/`'O'` UTF-16 fields read, keyed and sought, ADR-76/77; 7a-6, the VFP oracle run unattended from the host and its second run in the corpus) and ADR-56 kept and documented are committed and pushed, and the tree is clean. **7a-7:** a VFP-written `T` table deciphered VFP's datetime-key conversion, which CodeBase's bitmap only approximates near 2000, and `T` keys now follow it (ADR-78); `GetDateTime` reads a `T` field to the second (ADR-79). **7a-8:** `Seek(decimal)` and `Seek(DateTime)` with their positional siblings (ADR-80). Every row of `DIVERGENCES.md` is decided by the user (2026-11-14); what they leave to do is listed in §3 below. Next: 7a-14, the documentation pass, and 8, the close.**
+**Updated:** 2026-11-24 · **step 013 (`013-coverage-audit`) is closed** — its last sub-step, 7a-14, documented every kept divergence in `README.md` and the XML docs, and the close ran `crap4csharp` and `mutate4csharp` and added nine component tests for the surviving mutants (`claude/dev/013-coverage-audit/SUMMARY.md`). The tree is clean; everything is committed and pushed. Next: step 014, `EXPR-ALIAS`.
 The last session changed the process, not the library: `ub-mode`'s rules adapted into
 `DEV_APPROACH.md` (ADR-60), and `tools/` fetching Microsoft's `crap4csharp` and `mutate4csharp`,
 run after each sub-step and before a step closes (`DEV_APPROACH.md` §4). Their first run audited
@@ -108,8 +108,8 @@ its indexes rather than reading them, which is what the whole port exists for �
 can be read whole, its records read in an index tag's order, and the read path is cached.
 `net/CodeBase.Net.sln` builds six projects — `CodeBase.Net` (**no NuGet dependencies** by design,
 ADR-17), `CodeBase.Net.Tests`, `CodeBase.Net.Golden`, `CodeBase.Net.TestUtils`,
-`CodeBase.Net.Benchmarks` and `CodeBase.Net.Profiling` — and `dotnet test -c Release` is green on **4867 tests**,
-1680 of them golden (3187 unit, 1 skipped).
+`CodeBase.Net.Benchmarks` and `CodeBase.Net.Profiling` — and `dotnet test -c Release` is green on **5110 tests**,
+1834 of them golden (3276 unit, 1 skipped).
 
 **Since 2026-11-12 it also reads** CodeBase's long-field-name layout (ADR-72), tags over `RECNO()`
 (ADR-73), the `'7'` datetime with milliseconds (ADR-75), and the `'W'`/`'O'` UTF-16 fields with
@@ -125,6 +125,10 @@ GENERAL by name — except `CB00004`, read from disk tables no index carries (AD
 `CBCP1252`, `CBCP850`). A `W` or `O` tag under GENERAL or Avaya opens and is sought too (ADR-85;
 case `WGEN`). And `GENERAL` is VFP's on every code page VFP has it on — thirteen, cp1250 among them,
 which CodeBase refuses — with weights recovered from VFP's own keys (ADR-86; the `VFPG` cases).
+Visual FoxPro's fourteen named collations are read on the 51 (collation, code page) pairs VFP builds
+(ADR-87, ADR-88). **Every place the library answers differently from CodeBase is documented** in
+`README.md`'s "Differences from CodeBase" and in the XML docs of the API that meets it (step 013,
+closed 2026-11-24).
 
 ```csharp
 using var engine = new CodeBaseEngine();
@@ -335,7 +339,27 @@ nothing at all is between the brackets**, and a field name over ten characters i
 
 ---
 
-## 2. This session (2026-11-15), the ones before it, and the four before those
+## 2. This session (2026-11-24), the ones before it, and the four before those
+
+**Step 013 closed.** Sub-step 7a-14, the documentation pass: `README.md`'s "Differences from
+CodeBase" gained every kept divergence a caller can meet that it lacked — ADR-43 with 81/82, 53/59
+and where the optimizer scans, 58, 61, 64, 65, 66, 69, 71, 78/79 — and a paragraph for ADR-45/50,
+where CodeBase was kept against VFP; the XML docs of `Table.Query`, `Query.Top`/`Bottom` and
+`ExpressionOptions.DatePicture` say the same. Found on the way: **eleven public members were
+documented in `<remarks>`, which docgen drops** — `Seek(string)` among them, so its ADR-58/64/65/76
+text reached no reader of the help; now `<value>`. Then the close: `crap4csharp` over the library
+against the step's baseline (750 members, 66 above 8.0, 10 at 0%, every one of the ten CC 1 and
+explained; filed as `close.txt`), and `mutate4csharp` on the four files the plan names —
+`QueryExecutor` 3/3, `QueryDecomposer` 57/59, `Query` 66/68, `TableTagCursor` 67/94, then 78/94 after
+nine new component tests (seeks and steps over index entries naming no record, a skip after `Go`,
+the whole value behind a nullable tag's null byte, `DropCachedBlocks` ending a search). Of the twenty
+left, seventeen are equivalent, two need a second tag the in-memory image cannot build, and one is a
+question about the reference: what a backwards `Skip` does from a record the tag lacks whose key
+sorts above every key (`013-coverage-audit/SUMMARY.md`, Deferred). Tests: 3276 unit (1 skipped), 1834
+golden. Committed and pushed.
+
+### Before it (2026-11-15)
+
 
 **Step 013, sub-step 7a-9: `MOD` and `SQRT` raise as VFP does — and two findings on the way.** VFP's
 raising had never been witnessed, so a new oracle script, `vfpband.prg`, ran in the VM before any
@@ -407,7 +431,7 @@ three expansions CodeBase's table form cannot hold; the final pass kept two part
 at those, about 1 MB. Both go into weighed sequences beside the tables, the longest match first, and
 every key of all 64 oracles rebuilds (ADR-88). Once `node` let go of the CPU, `crap4csharp` ran over both
 sub-steps' files and found two members short of a unit test, now written. Tests: 3267 unit (1 skipped),
-1834 golden. Uncommitted.
+1834 golden. Committed and pushed: `e2b9e3f`, `047db79`, `c454ab3`, `8421bed`, `2e49e44`.
 
 ### Before it (2026-11-14)
 
@@ -1149,52 +1173,6 @@ because it planned to measure before `COLLATION` and the reverse happened.
 
 ## 3. Next
 
-### Step 013 — finish it: sub-steps 7a and 8 — `claude/dev/013-coverage-audit/`
-
-Sub-steps 1–7 are done, and 7a-1 to 7a-5; the record is the step's
-[`STATE.md`](claude/dev/013-coverage-audit/STATE.md).
-
-- **7a, with the user.** Go through [`DIVERGENCES.md`](claude/dev/013-coverage-audit/DIVERGENCES.md)
-  entry by entry and decide for each: fix it (test first), keep it by decision, or defer it to a
-  named step. A kept one gets an ADR where it has none and the user-facing documentation it lacks —
-  the XML docs of the API that meets it and a "Differences from CodeBase" section in `README.md`; a
-  deferred one gets its row in `PORTING-PLAN.md`. **Long field names are done** (7a-1, 2026-11-12):
-  supported, the feature flags read on `0x31` only, gated by new corpus cases `LONGNAME` and
-  `FLAGS30` (ADR-72). **Tags over `RECNO()` are supported** (7a-2, ADR-73), `DATE()`/`TIME()`/
-  `RECCOUNT()` kept refused and documented; on the way, a padded search value shorter than its key
-  is now compared over its own length, as the reference does (CDX-FORMAT.md §7). **ADR-42's refusal
-  is implemented** (7a-3, ADR-74): it had never been written, and a `DTOC` tag answered queries wrongly
-  under the default picture. **The `'7'` field** (7a-4, ADR-75) and **the `'W'`/`'O'` fields**
-  (7a-5, ADR-76/77) are supported; **compressed data stays refused** (ADR-56, reconfirmed and
-  documented). **The collation row is decided** (2026-11-14) and split three ways in
-  `DIVERGENCES.md`: CodeBase's `CBnnnnn` collations supported; the disk-loaded one (`CB00004`)
-  refused, since no such tables exist anywhere; VFP's GENERAL on other code pages tried, by weights
-  recovered from VFP's keys. **7a-6 is done:** the VFP VM runs unattended through
-  `test-files-generator/vfp/run-in-vm.ps1` (`vmrun`, credentials from the environment; the VM must
-  be running with its user logged in), and the second `vfpfunc.prg` run is in the corpus — changed
-  only in the three `CTOD` rows. Next, in this order, each designed and planned first:
-  - **7a-11** — CodeBase's `CBnnnnn` collations; **7a-13** — VFP's GENERAL on other code pages; and
-    `CB00004`'s refusal recorded (ADR, documentation).
-  - **A non-compact FoxPro 2.x index** — not a divergence (the reference refuses it too); remove.
-  - **OLE-DB keys, collated Unicode keys** — record as deferred (the user: no to OLE-DB).
-  **§2–§3 decided with the user (2026-11-14):** ADR-53, 61, 45/50 kept; ADR-58 kept and
-  `Seek(decimal)`/`Seek(DateTime)` to be added; `MOD` by zero and `SQRT` of a negative to raise as
-  VFP does; `PROPER` to be added; collated Unicode keys to be supported, OLE-DB types not; where the
-  optimizer scans kept as it is, five improvements recorded in `PORTING-PLAN.md` §2.3. Left of 7a,
-  each designed and planned first, in this order (the user's, 2026-11-14): **7a-7** the `T` table,
-  ~~**7a-8** `Seek(decimal)`/`Seek(DateTime)`~~ (done), ~~**7a-9** `MOD`/`SQRT` raising~~ (done,
-  with VFP's laziness and null through the band), ~~**7a-10** `PROPER`~~ (done, ADR-83),
-  ~~**7a-11** the `CBnnnnn` collations~~ (done, ADR-84, with `CB00004`'s refusal),
-  ~~**7a-12** collated Unicode keys~~ (done, ADR-85), ~~**7a-13** VFP's GENERAL on other code
-  pages~~ (done, ADR-86), ~~**7a-15** VFP's named collations~~ (done, ADR-87, ADR-88),
-  **7a-11** the `CBnnnnn` collations, **7a-12** collated Unicode keys, **7a-13** VFP's GENERAL on
-  other code pages, **7a-14** the documentation pass —
-  `CB00004`'s refusal, "Differences from CodeBase" entries and XML docs for ADR-43, 45/50, 56 (done),
-  58, 61, 63, 64, 65, 66, 69, 71, and §2's scans.
-- **8, the close.** `crap4csharp` over the library against `baseline.txt`; `mutate4csharp` on
-  `QueryDecomposer.cs`, `QueryExecutor.cs`, `Query.cs` and `TableTagCursor.cs`; `SUMMARY.md`,
-  `claude/dev/README.md`, this file. Push once the user says so.
-
 ### Step 014 — expressions over several open tables (`EXPR-ALIAS`)
 
 An expression names a field of another open table and reads that table's current record; no
@@ -1247,6 +1225,15 @@ auto-increment, a DBC backlink, and an insert-and-split tree with a non-empty fr
 two being ADR-11's, which is unblocked but still open.
 
 ### What is closed, and what each close left owed
+
+**The coverage audit and the divergences — step 013, closed 2026-11-24.** The record is
+[`SUMMARY.md`](claude/dev/013-coverage-audit/SUMMARY.md). Owed: **what a backwards `Skip` does from a
+record the tag lacks whose key sorts above every key** — the port reports `Bof` and leaves the cursor
+past the end, and the reference may step back onto the last entry (`tfile4go`, then
+`tfile4skip(-1)`); found by a surviving mutant, wants reading the C and a generator case before any
+change. And `Synchronize` ending a running search has no unit test, because it needs a second tag the
+in-memory index image cannot build. The optimizer's five further ways to answer a term by a tag are in
+`PORTING-PLAN.md` §2.3.
 
 **`QUERY` — step 011, closed 2026-09-04.** The record is
 [`SUMMARY.md`](claude/dev/011-query-optimizer/SUMMARY.md); risk **R12** is retired and the three

@@ -106,6 +106,10 @@ public sealed class Query
     /// <returns>Ok with the query on it, or NoRecord when nothing matches.</returns>
     /// <exception cref="CodeBaseException">The filter is not a valid logical expression.</exception>
     /// <exception cref="ExpressionEvaluationException">A record the filter is checked on has no answer for it.</exception>
+    /// <value>
+    /// When nothing matches, the query is left past its end: [c]Eof[/c] is set, and [c]Bof[/c] as well
+    /// only when the table holds no record at all (ADR-69).
+    /// </value>
     public GoResult Top()
     {
         Prepare();
@@ -121,6 +125,12 @@ public sealed class Query
     /// <returns>Ok with the query on it, or NoRecord when nothing matches.</returns>
     /// <exception cref="CodeBaseException">The filter is not a valid logical expression.</exception>
     /// <exception cref="ExpressionEvaluationException">A record the filter is checked on has no answer for it.</exception>
+    /// <value>
+    /// When nothing matches, the query is left past its end, with both [c]Eof[/c] and [c]Bof[/c] set,
+    /// since the search ran off the start looking. The C library means the same and returns end of file
+    /// too, but in two of its three paths leaves its end flag unset; here [c]Eof[/c] is set in every
+    /// path (ADR-69).
+    /// </value>
     public GoResult Bottom()
     {
         Prepare();

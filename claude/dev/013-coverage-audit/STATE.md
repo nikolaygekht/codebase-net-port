@@ -4,8 +4,8 @@ Live during phase 6 only. Short, current, and deleted-by-replacement rather than
 forever. Project-level state goes to the root [`STATE.md`](../../../STATE.md) and decisions to
 [`ARCHITECTURE-DECISIONS.md`](../../ARCHITECTURE-DECISIONS.md), not here.
 
-**Status:** in progress — sub-steps 1–7 done
-**Current sub-step:** PLAN.md step 7a (7a-1 to 7a-5 done; ADR-56 kept and documented 2026-11-12; the collation row decided 2026-11-14 and split three ways in `DIVERGENCES.md` §1; 7a-6 to 7a-13 and 7a-15 (every VFP named collation) done; next: 7a-14, the documentation pass)
+**Status:** closed 2026-11-24
+**Current sub-step:** none — the step is closed; `SUMMARY.md` is the record
 
 ## Done so far
 
@@ -192,7 +192,7 @@ forever. Project-level state goes to the root [`STATE.md`](../../../STATE.md) an
     `< 0` (a position is never zero, `Invalid` is minus one), `:594` and `:600` the record of a move
     that did not move, and `count < 0` to `< 1` for a count of one.
   - Release 2895 (1 skipped) + 1133 green.
-- [ ] step 7a — the divergences, each resolved or documented (added at the user's call)
+- [x] step 7a — the divergences, each resolved or documented (added at the user's call; closed 2026-11-24)
   - [x] 7a-1 — long field names, read (2026-11-12). The user decided **support**, and the feature
     flags read on `0x31` only, as the reference (ADR-72). Committed `ce0ba23`.
     - **a, flags.** `FeatureFlags.Parse(bytes, extended)` returns all clear unless the version is
@@ -602,16 +602,70 @@ forever. Project-level state goes to the root [`STATE.md`](../../../STATE.md) an
           default of `VisualFoxProGeneralExpansions` — now tested (3267 unit). Above the threshold of 8
           only switch tables at 100% and `SeekConverter.KindOf` (CC 21, 86.7%, CRAP 22.0; 19.3 at the
           baseline): its uncovered lines are the unsupported-type default, uncovered at the baseline too.
-    - [ ] 7a-14 — the documentation pass: the disk-loaded collation (`CB00004`) refused, with an
-      ADR; "Differences from CodeBase" and XML docs for ADR-43, 45/50, 58, 61, 63–66, 69, 71; §2's
-      scans.
+    - [x] 7a-14 — the documentation pass (2026-11-24). `CB00004`'s refusal was already recorded
+      (ADR-84, `README.md`). `README.md` "Differences from CodeBase" gained ADR-43 (with 81/82),
+      53/59 and §2, 58, 61, 64, 65 (a pointer to "Requirements"), 66, 69, 71, 78/79, and a closing
+      paragraph for 45/50, where CodeBase was kept against VFP; "Scope" no longer lists Unicode
+      collated keys and further collations as later. XML docs: `Table.Query` (53, §2, 43, 45/50, 61),
+      `Query.Top`/`Bottom` (69), `ExpressionOptions.DatePicture` (71). ADR-63 has no API until
+      `WRITE`, whose part of `PORTING-PLAN.md` carries it. `DIVERGENCES.md` names where each entry is
+      documented.
+      - **Finding:** eleven public members documented in `<remarks>`, which docgen drops —
+        `Table.Seek(string)`, `SeekPrefix`, `SeekAtOrAfter(string)`, `SeekAtOrBefore(string)`,
+        `SeekNext`, `DropCachedBlocks`, `Refresh`, `CodeBaseEngine.DropCachedBlocks` and the three
+        `BlockCacheMode` members — so ADR-58's, 64's, 65's and 76's text on `Seek` reached no reader
+        of the help. Now `<value>`, as the rest of the public surface. Internal members' `<remarks>`
+        left alone: they never reach the help.
+      - Library build clean (warnings are errors); the docgen skill's grep checks clean on the
+        changed lines; Release 3267 (1 skipped) + 1834 green.
     - Order 7a-7 to 7a-14 is the user's, 2026-11-14.
   - Also decided with the user, 2026-11-14, `DIVERGENCES.md` §1 and §3: ADR-53, ADR-61 kept;
     ADR-45/50 kept and to be documented; OLE-DB types not supported; the non-compact FoxPro 2.x
     index row removed — the reference refuses it too.
     - §2, where the optimizer scans: kept as it is; the five further ways to answer a term by a tag
       recorded for later in `PORTING-PLAN.md` §2.3.
-- [ ] step 8 — close
+- [x] step 8 — close (2026-11-24).
+  - **`crap4csharp`** over all library files, filed as `close.txt` beside `baseline.txt`: **750
+    members, 66 above CRAP 8.0, 10 at 0%** — against 690, 79 and 96 at the start. The ten at 0% all
+    have CC 1: `FunctionTable`'s four band getters and `Table.CurrentRecord`, kept in sub-step 7; and
+    `NodeReader.BlockSize`, `Block.AsSpan`, `FieldDefinition.ToString`, `FieldDescriptor.ToString`,
+    `RecordPosition.ToString`, outside F1–F5 and at 0% in the baseline. Gate met: no F1–F4 member at
+    0% unexplained. Of the 66 above 8.0, 44 are at 100% (switch tables and wide dispatches); the 22
+    below are the ones the sub-steps above recorded, `ExpressionEvaluator.Apply` (96.5%) and
+    `SeekConverter.KindOf` (86.7%) the largest.
+  - **`mutate4csharp`**, each file copied aside, restored and md5-checked: `QueryExecutor.cs` 3/3;
+    `QueryDecomposer.cs` 57/59; `Query.cs` 66/68; `TableTagCursor.cs` 67/94, then eleven killed by
+    nine new component tests (below) and re-run with `--lines`: 78/94.
+    - Equivalent, and why: `QueryDecomposer.cs:207` `FullyMapped = false` to `true` — reached only
+      for a null root, which `Decompose` already maps to not-fully-mapped, or inside a connective,
+      which sets it again at `:230` (the assignment is redundant; left, not ours to remove);
+      `:242` `Count == 1` to `== 0` — `Merged` collapses a one-child branch anyway (`:121`).
+      `Query.cs:170`/`:171` `count > 0` to `>= 0` — zero has returned already. `TableTagCursor.cs`:
+      `:153`, `:163`, `:169`, `:223`, `:234` (two) — UTF-16 values and wide widths are always even,
+      so rounding down to whole code units and the `i + 1` bound change nothing; `:447`, `:504`,
+      `:580` — the record handed back with a failure, which `Table` never reads; `:495`, `:501`
+      `<` to `<=`, `:505` — a step of zero never reaches `Step`, `Table` returns first; `:582` `||` to
+      `&&` — every caller passes `moved` true except a top or bottom of an empty tag, where the
+      cursor is on no key either.
+    - **Left, a gap:** `:552`, `:558`, `Synchronize` ending a search. Reached only when a search is
+      running on a tag whose cursor disagrees with the record — another tag moved by the explicit
+      form — and `IndexedTableImage` builds one tag.
+    - **Left, a question:** `:553`, `Synchronize` reporting failure when every key sorts below the
+      record's. A backwards `Skip` from a record the tag lacks whose key sorts above every key then
+      reports `Bof` and leaves the cursor past the end; the mutant steps back onto the last entry.
+      Which one the reference does (`tfile4go` leaving the cursor past the last entry, then
+      `tfile4skip(-1)`) has not been checked. Not changed here: a behaviour change wants a witness.
+    - **New tests** (component): `TableSeekTests` — `DropCachedBlocks` ends the search (`:113`); a
+      `SeekAtOrAfter`, a `SeekAtOrBefore` and a `SeekNext` landing on an entry past the table carry on
+      the way they search (`:412`, `:422`, `:431`). `TableTagsTests` — `Top` over an entry naming
+      record 9 or record 0 (`:472`, `:589`); a skip back past the start re-entering over such an
+      entry (`:501`); a skip after `Go` steps from the record gone to (`:524`).
+      `TableTypedSeekTests` — a nullable tag compares the whole value behind its null byte (`:401`).
+      Nine of the eleven were reported killed at the tool's 60-second timeout rather than by a
+      failing assertion (`:401` both, `:431`, `:472`, `:501` two, `:524`, `:589` two); all eleven
+      survived the run before these tests, so the tests are what changed, but which of them fails by
+      assertion and which hangs has not been checked mutant by mutant.
+  - Release 3276 (1 skipped) + 1834 golden, green; library build clean.
 
 ## Notes for the next session
 

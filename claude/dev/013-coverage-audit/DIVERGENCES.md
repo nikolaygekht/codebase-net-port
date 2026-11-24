@@ -29,7 +29,8 @@ Here a user hits an error.
 ## 2. Where the optimizer answers by a scan instead of a tag
 
 The answer is right, only slower. **Kept as it is, 2026-11-14, user's call;** five ways to answer more
-terms by a tag are recorded for later in `PORTING-PLAN.md` §2.3, beside the collated-equality item.
+terms by a tag are recorded for later in `PORTING-PLAN.md` §2.3, beside the collated-equality item. **Documented
+2026-11-24 (7a-14)** on `Table.Query`, `QueryTagScope` and in `README.md`.
 
 - **Collated tags — never** (ADR-54, ADR-59). The reference uses them and answers wrongly. Using one
   for equality as an untrusted candidate set is future work (`PORTING-PLAN.md` §2.3).
@@ -42,27 +43,36 @@ terms by a tag are recorded for later in `PORTING-PLAN.md` §2.3, beside the col
 
 - **ADR-53** — two reference defects not replicated: a range bound inverted on a reflected
   comparison, and the residual check reading the wrong positions. **Kept 2026-11-14, user's call.**
+  *Documented on `Table.Query` and in `README.md` (7a-14).*
 - **ADR-61** — the null that sticks between records is not replicated. **Kept 2026-11-14, user's call.**
+  *Documented on `Table.Query` and in `README.md` (7a-14).*
 - **ADR-69** (**user's call**) — a `Bottom` that finds nothing sets `Eof` in every path; the
-  reference returns `r4eof` in all three but leaves `relate4eof` false in two.
+  reference returns `r4eof` in all three but leaves `relate4eof` false in two. *Documented on `Query.Bottom` and in `README.md` (7a-14).*
 - **ADR-58** — `Seek(string)` only on a character tag; the reference silently converts text to a
   number. **Kept 2026-11-14, user's call, and `Seek(decimal)` and `Seek(DateTime)` added** (7a-8,
-  ADR-80), so currency and datetime tags are sought by value.
-- **ADR-64** (**user's call**) — a `DESCEND` tag is sought through the tag's transform.
+  ADR-80), so currency and datetime tags are sought by value. *Documented on `Table.Seek` and in
+  `README.md` (7a-14).*
+- **ADR-64** (**user's call**) — a `DESCEND` tag is sought through the tag's transform. *Documented on
+  `Table.Seek` and in `README.md` (7a-14).*
 - **ADR-65** (**user's call**) — `UPPER`/`LOWER` by the table's code page; the reference uses the
-  host's.
-- **ADR-66** (**user's call**) — filter literals in the table's encoding.
+  host's. *Documented on `Table.Query`, `Table.Seek`, `CodeBaseEngine.DefaultEncoding` and in
+  `README.md`.*
+- **ADR-66** (**user's call**) — filter literals in the table's encoding. *Documented on `Table.Query`
+  and in `README.md` (7a-14).*
 - **ADR-71** (**user's call**) — a date picture with four `Y` and no `C` (the Swedish and Finnish
   builds' `YYYY-MM-DD`) writes the whole year; the reference writes two digits and the letters `YY`.
-- **ADR-63** (**user's call**) — the future index writer without `i4tagAdd`'s omissions.
+  *Documented on `ExpressionOptions.DatePicture` and in `README.md` (7a-14).*
+- **ADR-63** (**user's call**) — the future index writer without `i4tagAdd`'s omissions. No API meets
+  it until `WRITE`, whose part of `PORTING-PLAN.md` carries it; documented with the writer.
 - **ADR-78** (**user's call**, 2026-11-14) — a `T` key is Visual FoxPro's conversion, deciphered by
   the VFP oracle; the reference's bitmap is that conversion sampled around 2000 and one unit off on
   some seconds of other days, so a seek there finds what VFP finds and not what the reference wrote.
-  The bitmap is kept for `'7'`.
+  The bitmap is kept for `'7'`. *Documented on `Table.Seek(DateTime)` and in `README.md` (7a-14).*
 - **ADR-79** (**user's call**, 2026-11-14) — `GetDateTime` reads a `T` field to the second; VFP stores
-  about half its values one millisecond short.
+  about half its values one millisecond short. *Documented on `Table.GetDateTime` and in `README.md`
+  (7a-14).*
 - **ADR-45, ADR-50** — for prefix `=` and division by zero, CodeBase was chosen over VFP. **Kept
-  2026-11-14, user's call; to be documented** for the user.
+  2026-11-14, user's call; documented 2026-11-24 (7a-14)** on `Table.Query` and in `README.md`.
 - **Owed from 010** — `MOD` by zero and `SQRT` of a negative answer 0 where VFP raises; VFP's
   `PROPER` is not in the port. **Decided 2026-11-14, user's call:** `MOD` by zero and `SQRT` of a
   negative **raise an error, as VFP does** (they are VFP's functions, CodeBase has neither); `PROPER`
@@ -71,6 +81,7 @@ terms by a tag are recorded for later in `PORTING-PLAN.md` §2.3, beside the col
   finding of that design, also done: the thirteen dropped a null operand's marking, a wrong record
   set (`ABS(K_NNUM) = 0` admitted nulls) — now null as in VFP (ADR-82, the user's call 2026-11-15).
   **`PROPER` done (7a-10, ADR-83)**, its word rule witnessed by `vfpprop.prg` over every byte.
+  ADR-43's functions, with these, *documented on `Query`, `Table.Query` and in `README.md` (7a-14).*
 
 ## 4. Out of scope altogether
 

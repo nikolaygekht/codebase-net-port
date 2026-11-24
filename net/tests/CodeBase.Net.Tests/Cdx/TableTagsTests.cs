@@ -226,6 +226,64 @@ public sealed class TableTagsTests
         }
     }
 
+    [Theory]
+    [InlineData(9u)]
+    [InlineData(0u)]
+    public void Top_OnAnEntryNamingNoRecordOfTheTable_CarriesOnToTheFirstThatDoes(uint stray)
+    {
+        // Record 0 is no record at all, and record 9 is past the end of a two-record table.
+        (CodeBaseEngine engine, Table table) = IndexedTableImage.Open(
+            ["ALPHA", "BRAVO"],
+            [("AAA", stray), ("ALPHA", 1), ("BRAVO", 2)]);
+
+        using (engine)
+        {
+            table.SelectTag(table.Tags[0]);
+
+            table.Top().Should().Be(GoResult.Ok);
+            table.RecordNumber.Should().Be(1);
+        }
+    }
+
+    [Fact]
+    public void Skip_BackPastTheStart_ReEntersAtTheFirstEntryNamingARecord()
+    {
+        // Running off the front leaves the cursor on the tag's first record (d4skip.c:1343-1354), and
+        // the first entry here names a record the table does not have.
+        (CodeBaseEngine engine, Table table) = IndexedTableImage.Open(
+            ["ALPHA", "BRAVO"],
+            [("AAA", 9), ("ALPHA", 1), ("BRAVO", 2)]);
+
+        using (engine)
+        {
+            table.SelectTag(table.Tags[0]);
+            table.Bottom();
+
+            table.Skip(-5).Should().Be(SkipResult.Bof);
+            table.RecordNumber.Should().Be(1);
+        }
+    }
+
+    [Fact]
+    public void Skip_AfterGo_StepsFromTheRecordGoneTo_NotFromWhereTheTagWasLeft()
+    {
+        // Key order is ALPHA 2, BRAVO 4, CHARLIE 1, DELTA 3. Top leaves the tag on ALPHA; Go moves the
+        // record cursor to CHARLIE without touching the tag, so the skip must synchronize first.
+        (CodeBaseEngine engine, Table table) = IndexedTableImage.Open(
+            ["CHARLIE", "ALPHA", "DELTA", "BRAVO"],
+            [("ALPHA", 2), ("BRAVO", 4), ("CHARLIE", 1), ("DELTA", 3)]);
+
+        using (engine)
+        {
+            table.SelectTag(table.Tags[0]);
+            table.Top();
+            table.Go(1);
+
+            table.Skip(1).Should().Be(SkipResult.Moved);
+            table.RecordNumber.Should().Be(3);
+        }
+    }
+
     [Fact]
     public void TheExplicitFormWalksWithoutTouchingTheSelection()
     {

@@ -1047,3 +1047,61 @@ found two kinds of weighing the table form cannot hold; the final pass, over the
 6. **Contractions are searched for in a partial seek too**: a seek for `CH` finds Czech `CH` as VFP
    keyed it. A seek ending in `C` cannot know a stored `H` follows, and finds what keys with C's head.
 7. Recorded in **ADR-88**.
+
+## 7a-14 — the documentation pass *(added 2026-11-24; the item the user placed last on 2026-11-14)*
+
+Every divergence kept in 7a must be findable by a caller in two places: the XML docs of the API that
+meets it, and `README.md`'s "Differences from CodeBase". The entries decided in 7a-1 to 7a-15 were
+documented as they landed; the ones decided earlier were not. No library behaviour changes.
+
+### What is missing, entry by entry
+
+| ADR | What a caller meets | XML docs today | `README.md` today |
+|---|---|---|---|
+| 43 (+81–83) | Visual FoxPro's functions in filters and tags; `MOD`/`SQRT` raise as VFP does | `Query` names the raising; nothing says the functions exist | nothing |
+| 45, 50 | `=` on strings is CodeBase's prefix rule, not VFP's; `/` by zero is 0 | nothing | nothing |
+| 53 | a filter the reference's optimizer answers wrongly is answered right | nothing | nothing |
+| 58 | text is sought only in a character tag | `Seek(string)`, but inside `<remarks>` | nothing |
+| 59 and §2 | a collated tag never answers a query; which terms are scanned | `QueryTagScope`, `CodeBaseEngine.QueryTagScope` | nothing |
+| 61 | a null does not carry from one record to the next | nothing | nothing |
+| 63 | the future writer | — no API meets it; `PORTING-PLAN.md`'s `WRITE` row carries it | — |
+| 64 | a `DESCEND` tag is sought by its plain text | `Seek(string)`, inside `<remarks>` | nothing |
+| 65 | `UPPER`/`LOWER` by the table's code page | `Table.Query`, `Seek`, `DefaultEncoding` | in "Requirements", not in the list |
+| 66 | filter literals encoded by the table's code page | `Table.Query` | nothing |
+| 69 | a failed `Top`/`Bottom` leaves the query past its end | private `SetEnds` only | nothing |
+| 71 | `YYYY` with no `C` writes the whole year | nothing | nothing |
+| 78, 79 | `T` keys are VFP's; `GetDateTime` reads a `T` field to the second | `Seek(DateTime)`, `GetDateTime` | nothing |
+
+### A finding: `<remarks>` on the public surface
+
+docgen's `cs2ds` emits `<remarks>` nowhere (ADR-15, `FOR-DEVELOPERS.md`), and eleven public
+members still carry one: `Table.Seek(string)`, `SeekPrefix`, `SeekAtOrAfter(string)`,
+`SeekAtOrBefore(string)`, `SeekNext`, `DropCachedBlocks`, `Refresh`, `CodeBaseEngine.DropCachedBlocks`,
+and the three `BlockCacheMode` members. So ADR-58's, 64's,
+65's and 76's text on `Seek` reaches no reader of the help. Each becomes `<value>`, which is what the
+rest of the public surface uses for the same purpose. Internal members' `<remarks>` never reach the
+help and are left alone.
+
+### What changes
+
+- **`README.md` "Differences from CodeBase"** gains an entry for each row above that a caller meets,
+  in the section's voice: what differs, what CodeBase does, the ADR. ADR-45/50 go in a closing
+  paragraph of their own — they are where CodeBase was **kept** against Visual FoxPro, the opposite
+  direction from the rest. ADR-65's entry points at the "Requirements" paragraph rather than repeating
+  it. The stale line in "Scope" — Unicode collated keys and further collations "possible later" — is
+  corrected; both landed in 7a-12 and 7a-15.
+- **XML docs**: `Table.Query`'s `<value>` gains the expression rules a filter is written under (43,
+  45/50, 61), that its records are a full scan's (53), and which terms are checked per record instead
+  of sought (§2); `Query.Top`/`Bottom` gain the end flags (69); `ExpressionOptions.DatePicture`
+  gains the four-`Y` rule (71); the public `<remarks>` become `<value>`.
+- **`DIVERGENCES.md`**: each entry says where it is documented; ADR-63 is marked as carried by
+  `WRITE`.
+
+### Decisions
+
+1. **`<value>`, not `<summary>` paragraphs**, for the converted `<remarks>`: the docgen skill would
+   allow either, and this library's public members already use `<value>` throughout.
+2. **No new ADR**: nothing is decided here that the cited ADRs did not decide.
+3. **No test**: documentation only. The gate is the build — `TreatWarningsAsErrors` is on for every
+   project (`net/Directory.Build.props`), so a malformed XML comment fails it — and the skill's grep
+   checks on the changed files.

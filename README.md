@@ -51,7 +51,7 @@ against a brute-force full scan.
 - MDX (dBASE IV) and NTX (Clipper) index formats.
 - OLE-DB extension types, reporting, encryption, compression, Palm/CE.
 
-Multi-table joins, Unicode collated keys, additional collations and DBT memo are possible later; see
+Multi-table joins and DBT memo are possible later; see
 [the porting plan](claude/PORTING-PLAN.md) for the full scope and the priority of each capability.
 
 ## Differences from CodeBase
@@ -96,6 +96,52 @@ it in [the decision record](claude/ARCHITECTURE-DECISIONS.md):
 - **A `W` field on a Visual FoxPro 9 table (`0x32`) is refused** (ADR-76). There it is VFP 9's Blob;
   CodeBase reads it as its own UTF-16 string and gets it wrong. Elsewhere `W` and `O` are read, and
   their unassigned tail is U+2000, which is what CodeBase writes there — not a space.
+- **A query returns exactly the records a full scan of its filter returns** (ADR-53, ADR-59). CodeBase's
+  optimizer gets two kinds of filter wrong, and this library copies neither. One is a range whose
+  constant is written first, inside a larger expression: `K_INT > 0 .AND. 4 > K_NUM` returns records
+  disjoint from CodeBase's own scan. The other is any filter it answers through a collated tag
+  (`GENERAL` or another sort sequence), whose keys are not in the byte order a filter compares in.
+  Here a collated tag never answers a query; its term is checked record by record — the same records,
+  more slowly. Filtered and unique tags, negations and an `.OR.` with a side no tag answers are
+  scanned, as in CodeBase; integer, currency and datetime tags, which CodeBase never uses, are used
+  once `CodeBaseEngine.QueryTagScope` is `AllSeekable`.
+- **A null does not carry from one record to the next** (ADR-61). CodeBase leaves a computed term
+  marked null after the first record where it was, so `.NOT.(QTY = 0)` is false on every record after
+  the first null `QTY`. Here each record is evaluated as though the expression were compiled for it
+  alone.
+- **A query's `Bottom` that finds nothing sets `Eof`, in every path** (ADR-69). CodeBase returns end of
+  file there too, but in two of its three paths leaves `relate4eof` false.
+- **Visual FoxPro's functions are understood** (ADR-43) — `ABS`, `ROUND`, `MOD`, `SQRT`, `LOWER`, `AT`,
+  `PROPER` and the rest — in filters and in tags Visual FoxPro wrote. CodeBase has none of them and
+  refuses such an expression. They behave as in Visual FoxPro: `MOD` by zero and `SQRT` below zero
+  raise `ExpressionEvaluationException` (ADR-81), and a null operand gives null (ADR-82).
+- **Text is sought only in a character tag** (ADR-58). CodeBase silently converts text into the key
+  of a numeric tag, and which text means which number is a question of culture. Here a numeric,
+  integer, date, currency or datetime tag is sought by value — `Seek(double)`, `Seek(int)`,
+  `Seek(DateOnly)`, `Seek(decimal)`, `Seek(DateTime)` — and `Seek(string)` on it is refused.
+- **A `DESCEND` tag is sought by its plain text** (ADR-64). When a tag's whole expression is
+  `ASCEND(x)` or `DESCEND(x)` of a string, the value sought goes through the transform its keys did, so
+  `Seek("zebra")` finds `zebra`. CodeBase expects the complemented value, and under a collation finds
+  nothing at all.
+- **`UPPER` and `LOWER` change case by the table's code page**, not the machine's (ADR-65) — see
+  [Requirements](#requirements).
+- **A filter's string literals are encoded in the table's code page** (ADR-66), as a sought value is,
+  so a filter can name any text the table holds; a character the code page cannot hold refuses the
+  filter instead of becoming `?` and matching nothing.
+- **A date picture with `YYYY` and no `C` writes the whole year** (ADR-71). CodeBase's Swedish and
+  Finnish builds ship `YYYY-MM-DD` and write 15 June 1987 as `87YY-06-15`; here it is `1987-06-15`, and
+  `CTOD` reads it back.
+- **A `T` key is Visual FoxPro's** (ADR-78). CodeBase converts a datetime through a table that is
+  VFP's conversion sampled around 2000 and one unit off on some seconds of other days; a seek here
+  finds what VFP finds. And `GetDateTime` reads a `T` field to the whole second (ADR-79), since VFP
+  stores about half its values a millisecond short of the second it means. CodeBase's own `7` field
+  keeps its milliseconds and CodeBase's keys.
+
+Where CodeBase and Visual FoxPro disagree about what an expression means, CodeBase's answer is kept,
+because a filter's record set has to agree with the indexes the engine built (ADR-45, ADR-50). `=`
+between strings compares as many characters as the shorter operand holds, so `"SM" = NAME` is true for
+SMITH, which Visual FoxPro under `SET EXACT OFF` finds false; the same rule makes `"AAAA" > "AAA"` and
+`"AAAA" <= "AAA"` both true. And dividing by zero gives zero.
 
 ## Requirements
 

@@ -64,6 +64,11 @@ public sealed class ExpressionOptions
     /// stored key built with one picture cannot be rebuilt with a picture of a different length. Two
     /// pictures of equal length are indistinguishable from the file, which is why this is a setting
     /// and not an inference.
+    ///
+    /// With no century letter C in the picture, one or two Y letters are the year within its century,
+    /// and four are the whole year, as [c]CCYY[/c] is: under [c]YYYY-MM-DD[/c], 15 June 1987 is written
+    /// [c]1987-06-15[/c] and read back as the same day. The C library's Swedish and Finnish builds,
+    /// which ship that picture, write [c]87YY-06-15[/c] (ADR-71).
     /// </value>
     public string DatePicture { get; }
 

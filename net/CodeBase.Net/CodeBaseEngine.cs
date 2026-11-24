@@ -185,7 +185,7 @@ public sealed class CodeBaseEngine : IDisposable
     /// </summary>
     /// <returns>How many blocks were given up.</returns>
     /// <exception cref="ObjectDisposedException">The engine has been closed.</exception>
-    /// <remarks>
+    /// <value>
     /// [c]code4optSuspend[/c]. What makes [c]BlockCacheMode.Always[/c] a door rather than a one-way
     /// door: a reader who knows the files may have changed under it discards what the cache believes
     /// and reads them again. It costs the next read of each block, and nothing else.
@@ -193,7 +193,7 @@ public sealed class CodeBaseEngine : IDisposable
     /// This is not a substitute for locking. It says "forget what you saw", not "you are now current":
     /// another process can write between this call and the next read, and until locking exists there is
     /// nothing that can promise otherwise.
-    /// </remarks>
+    /// </value>
     public int DropCachedBlocks()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref closed), this);

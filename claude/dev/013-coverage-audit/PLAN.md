@@ -443,3 +443,14 @@ Design: `DESIGN.md` §7a-15.
 | f | Tests, red | the names refused at open; sequences not applied |
 | g | `CollationName`, `IndexHeader`, sequences in `CollatedKey`, the recovery, the generated tables | green; mutations: shortest match preferred, a sequence's second tail dropped, DZS taken out -- each reddens |
 | h | Records: ADR-88; `KEY-COLLATION.md` §4.1; `README.md`; `DIVERGENCES.md`; READMEs; `STATE.md` | `crap4csharp` with 7a-13's |
+
+## 7a-14 — the documentation pass
+
+Design: `DESIGN.md` §7a-14. Documentation only; no test is added or changed.
+
+| # | Step | Verify by |
+|---|---|---|
+| a | Public `<remarks>` listed and turned into `<value>` | no `<remarks>` left on a public member of a public type |
+| b | XML docs: `Table.Query`, `Query.Top`/`Bottom`, `ExpressionOptions.DatePicture` | the docgen skill's grep checks clean on the changed files; `dotnet build -c Release` with no new warning |
+| c | `README.md`: the new entries, the ADR-45/50 paragraph, "Scope" corrected | every kept entry of `DIVERGENCES.md` §1–§3 a caller can meet has its line |
+| d | Records: `DIVERGENCES.md` (where each is documented), this step's `STATE.md`, root `STATE.md` | `dotnet test CodeBase.Net.sln -c Release` green, as a check that nothing but comments moved |

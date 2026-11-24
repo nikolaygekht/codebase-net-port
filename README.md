@@ -109,6 +109,9 @@ it in [the decision record](claude/ARCHITECTURE-DECISIONS.md):
   marked null after the first record where it was, so `.NOT.(QTY = 0)` is false on every record after
   the first null `QTY`. Here each record is evaluated as though the expression were compiled for it
   alone.
+- **A query moves backwards without being asked to allow it** (ADR-90). CodeBase refuses
+  `relate4skip` backwards unless `relate4skipEnable` was called (`relate4bottom` calls it); `Previous`
+  and `Skip(-n)` here always move.
 - **A query's `Bottom` that finds nothing sets `Eof`, in every path** (ADR-69). CodeBase returns end of
   file there too, but in two of its three paths leaves `relate4eof` false.
 - **Visual FoxPro's functions are understood** (ADR-43) — `ABS`, `ROUND`, `MOD`, `SQRT`, `LOWER`, `AT`,
@@ -204,8 +207,9 @@ and both forms share one cursor per tag, so a walk started with either continues
 - [`FOR-DEVELOPERS.md`](FOR-DEVELOPERS.md) — building, testing, and contributing.
 - [`claude/PORTING-PLAN.md`](claude/PORTING-PLAN.md) — scope, architecture, and what gets ported at
   what priority.
-- [`claude/specs/`](claude/specs/) — seven source-cited specifications of the on-disk formats,
-  written from the original C source. Useful in their own right if you work with xBase files.
+- [`claude/specs/`](claude/specs/) — nine source-cited specifications of the on-disk formats and the
+  engine's behaviour, written from the original C source. Useful in their own right if you work with
+  xBase files.
 - [`STATE.md`](STATE.md) — current progress.
 
 ## Licence

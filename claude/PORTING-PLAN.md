@@ -97,8 +97,8 @@ server stack, a report writer, OLE-DB glue, and half a dozen platforms. We port 
 
 ### 2.3 LATER maybe
 
-- **Multi-table relations** (`relate4createSlave` and the join/skip machinery in `r4relate.c`).
-  The *optimizer itself* is now IN scope (§2.1, `QUERY`); only joins are deferred.
+- ~~**Multi-table relations**~~ (`relate4createSlave` and the join/skip machinery in `r4relate.c`).
+  **Moved into v1 2026-11-24** as `RELATE` (§5, ADR-89), absorbing `EXPR-ALIAS`.
 - Unicode (`r5wstr`/`r5wstrLen`) collated index keys (CodeBase extension; VFP has none).
   **Decided 2026-11-14: to be supported** — **done 2026-11-15** for the head-and-tail collations
   (013, 7a-12, ADR-85, case `WGEN`); the simple ones the reference refuses too.
@@ -127,7 +127,7 @@ server stack, a report writer, OLE-DB glue, and half a dozen platforms. We port 
   check today is `QueryDecomposer`/`TagEligibility`; `DIVERGENCES.md` §2 of step 013 lists it.
   - **`AllSeekable` as the default scope.** Integer and currency tags would answer terms without the
     caller asking. Gate A already runs both scopes; `Compatible` stays for comparing work with the
-    reference (step 015).
+    reference (the counted query comparison, `STATE.md` §3).
   - **A datetime literal** — VFP's `{^2026-01-01 10:00:00}`, or `CTOT()`. No constant of the type
     exists in the expression language, so a datetime tag answers nothing **even under
     `AllSeekable`**. A VFP extension to the grammar; its oracle is the VFP VM.
@@ -351,7 +351,7 @@ capability it advanced (`DEV_APPROACH.md` §6). This table is the project's answ
 | `COLLATION` | Collation tables & key transforms | **P1** | **done** — `COLL4ARR` tables for cp1252/cp437/cp850 copied verbatim, every numeric transform, `GENERAL` head-and-tail keys, the `flags4dateTime` bitmap, and the partial-seek rules (008 sub-steps 1-5). Gated by **3559 keys** rebuilt from the values that produced them | **R2 retired**, R7 |
 | `EXPR` | Expression engine (read subset) | **P1** | **done** 2026-09-03 ([`010-expr`](dev/010-expr/)) — table, scanner, parser, overload resolution, evaluator, key conversion, and wired into the tag path. **Every key of every expression tag in `CDXEXPR.cdx` is rebuilt byte for byte** (22 tags, 338 keys), each tag walks the records the reference stored in its order, and ADR-28's refusal is gone. Also **the thirteen functions Visual FoxPro has and CodeBase refuses** (ADR-43), gated by Visual FoxPro's own answers in a VM (ADR-44) — 36 values on stored bits and 16 tag key lengths against its own headers. Tails closed in [`012-p1-tails`](dev/012-p1-tails/): `.NOT.` over a null (ADR-61), tag-context resolution and `ASCEND`/`DESCEND` under a collation (ADR-64), the open-time key-length check (ADR-63), `UPPER`/`LOWER` by the table's code page (ADR-65), filter literals in the table's encoding (ADR-66) | **R5** retired |
 | `QUERY` | **Bitmap query optimizer** | **P1** | **done** 2026-09-04 ([`dev/011-query-optimizer/`](dev/011-query-optimizer/)) — three gates, all green: full-scan equivalence in both tag scopes, the reference's own answers at five depths over 81 filters, and counted work. **ADR-52**, **ADR-53**, **ADR-54** | ~~R12~~, ~~R13~~ |
-| `EXPR-ALIAS` | Expressions over several open tables | **P1** | not started — planned as step 014 (ADR-62) | R12 |
+| `RELATE` | Multi-table relations, and expressions over several tables | **P1** | not started — `specs/RELATIONS.md` to be written first; absorbs `EXPR-ALIAS` (ADR-89, superseding ADR-62; step 014 abandoned before code) | R12 |
 | `WRITE` | Single-user write & round-trip | **P2** | not started — **owes the block cache, see §5's cross-capability obligation** | R4, R9, **R6** |
 | `LOCKING` | Locking & multi-user | **P3** | not started — **owes the block cache, see §5's cross-capability obligation** | R3, R10, **R6** |
 | `TRANS` | Transactions & recovery | **P3** | not started — **owes the block cache, see §5's cross-capability obligation** | **R6** |
@@ -502,19 +502,23 @@ VFP reserved area, the `t4dblToFox` sign rule.
   `EXPRESSIONS.md` §7 text formats).
 - **Needs:** `DBF-READ` (field values to evaluate over), `COLLATION` (for the key half of the gate).
 
-### `EXPR-ALIAS` — expressions over several open tables · P1
+### `RELATE` — multi-table relations, and expressions over several tables · P1
 
-- **Deliverable:** an expression may name a field of another table open in the same engine,
-  `ALIAS->FIELD` or `ALIAS.FIELD`, and reads it from that table's current record — as the reference
-  resolves an alias among all open tables (e4parse.c:2357-2380). No relation is needed: whoever
-  positions the other table decides which record is read. Multi-table relations stay out of v1
-  (§2.3); this is the part of them the expression engine owns, done first (ADR-62).
-- **Gate:** the reference's values for expressions over two open tables, at chosen positions of
-  each; a tag expression naming another open table refused with −510 (e4parse.c:2383-2387), which
-  this makes reachable; an expression over a closed table refused; and full-scan equivalence for a
-  query whose filter reads another table.
-- **Chief risk — R12, a wrong record set.** To a query over table A, a field of table B is neither
-  a constant nor a field of A. Such a term must go to the per-record check, never to a tag.
+- **Deliverable:** a master table related to slaves — `relate4createSlave(master, slave, masterExpr,
+  slaveTag)` — with each slave positioned as the master moves, the relation types and error actions
+  the reference has, navigation over the related set (including the scan relation's one row per
+  matching slave record), and a query whose filter reads the slaves' fields, answered by the master's
+  bitmap and checked per joined row. It absorbs `EXPR-ALIAS` (ADR-89): an expression may name a field
+  of another open table, `ALIAS->FIELD` or `ALIAS.FIELD`, read from that table's current record; a tag
+  naming one is refused with −510 (e4parse.c:2383-2387), a query naming a table outside its relation
+  with −710 (r4relate.c:4024-4052), and an alias two open tables share as ambiguous.
+- **First:** `specs/RELATIONS.md`, written from r4relate.c, r4log.c and m4map.c and cited, as
+  `QUERY-OPTIMIZER.md` was before step 011; then the capability is cut into steps along the seams it
+  finds.
+- **Gate:** the reference's own answers — slave positions, related-set sequences, query results over
+  a relation — from new generator cases; full-scan equivalence for every multi-table query.
+- **Chief risk — R12, a wrong record set.** A term reading a slave's field must never be answered by
+  a master tag; field identity must include the owning table (ADR-89, r4log.c:176-190).
 - **Needs:** `EXPR`, `QUERY`.
 
 ### `QUERY` — bitmap query optimizer · P1 — **THE HEADLINE FEATURE**
@@ -529,7 +533,7 @@ which is why it is P1 and write support is P2.
   record-number sets. Includes `bitmap4create/evaluate/reduce/redistribute/combineLeafs/seek` and
   the `const4*` comparison helpers. Plus the minimum `RELATE4` scaffolding needed to host it —
   `relate4init(table)` + `relate4querySet(expr)` + `top/skip/bottom/eof/count` over the optimized
-  set. **Single table only**; multi-table joins (`relate4createSlave`) stay out of v1 (§2.3).
+  set. **Single table only**; multi-table joins (`relate4createSlave`) are `RELATE` (ADR-89).
 - **Gate:** an optimizer has a *self-verifying* property, so this gate is strong without any
   reference bytes: for every (table, filter-expression) case, the record set returned via the
   optimized path must equal, in the same order, the set produced by a brute-force full scan
@@ -639,7 +643,7 @@ which is why it is P1 and write support is P2.
   read and seek; public API reviewed against `API-ERRORS.md` §9 mapping.
 - **Needs:** everything above, since it hardens all of it.
 
-**Later (post-v1):** multi-table relations/joins, Unicode collated keys, extra VFP collations, DBT
+**Later (post-v1):** Unicode collated keys, extra VFP collations, DBT
 memo, VFP9 varchar semantics (§2.3).
 
 ---
@@ -880,6 +884,7 @@ against real bytes.
 | `claude/specs/EXPRESSIONS.md` | Lexer/parser/precedence, function table, type system, key-affecting semantics (STR/DTOS/TTOC/TRIM/UPPER, prefix `=`, divide-by-zero), expression↔key bridge |
 | `claude/specs/API-ERRORS.md` | Public API inventory, `r4*`/`e4*` code values, field-type constants, `CODE4` defaults, and the C-group → C# type mapping |
 | `claude/specs/QUERY-OPTIMIZER.md` | The `BITMAP4` constraint tree and the `F4FLAG` bitset it is not, `CONST4` range constraints, what the optimizer reads from a compiled expression (§3, the contract with `EXPR`), decomposition, the canonical leaf and the merge algebra, leaf evaluation by tag seek, AND/OR/`ne` combination, the fall-back-to-scan boundary, and which expression forms are optimizable (§8). Sources: `m4map.c`, `C4CONST.C`, `r4log.c`, `R4RELATE.H`, `F4FLAG.H`, `e4expr.h` |
+| `claude/specs/RELATIONS.md` | The `RELATE4` tree and its setters, positioning a slave (exact, approx, scan; blank, skip, terminate), eager positioning of the tree, navigation and its ends, the scan join, a query over several tables and the master-only bitmap, count, sort, the reference's defects, and which sections were re-verified (§13). Written 2026-11-24 for `RELATE` (ADR-89) |
 
 **The optimizer's spec was the last gap and is now filled.** The seven format specs were written
 before the optimizer was promoted into v1 scope (§2.1), which left the headline component as the

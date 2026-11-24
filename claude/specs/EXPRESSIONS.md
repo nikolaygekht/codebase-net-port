@@ -178,7 +178,7 @@ is the one site where that is false.)*
   name-specific code — unless the DBF supports long field names (e4parse.c:2404-2417). In a *tag* expression an alias other than the indexed table itself
   is an error `e4tagExpr` (e4parse.c:2385-2387). **Unreachable in this port for now**: it resolves
   only the table's own name, so another table's alias is an unknown field (`e4fieldName`, −210) in a
-  tag and a filter alike. It becomes reachable, and is gated, with `EXPR-ALIAS` (ADR-62).
+  tag and a filter alike. It becomes reachable, and is gated, with `RELATE` (ADR-89, superseding ADR-62).
 
 ---
 

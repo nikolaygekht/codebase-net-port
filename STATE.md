@@ -1,6 +1,6 @@
 # Project state
 
-**Updated:** 2026-11-24 · **step 013 (`013-coverage-audit`) is closed** — its last sub-step, 7a-14, documented every kept divergence in `README.md` and the XML docs, and the close ran `crap4csharp` and `mutate4csharp` and added nine component tests for the surviving mutants (`claude/dev/013-coverage-audit/SUMMARY.md`). The tree is clean; everything is committed and pushed. Next: step 014, `EXPR-ALIAS`.
+**Updated:** 2026-11-24 · **step 013 is closed, and multi-table relations come into v1** (ADR-89): step 014 (`EXPR-ALIAS`) was abandoned before design, since with the reference's refusals nothing a caller reaches would evaluate another table's field; `RELATE` absorbs it, `specs/RELATIONS.md` is written, and the capability is cut into steps 015-021. All of it is committed, not pushed; step 013 is committed and pushed. Next: step 015, the relation tree and its API.
 The last session changed the process, not the library: `ub-mode`'s rules adapted into
 `DEV_APPROACH.md` (ADR-60), and `tools/` fetching Microsoft's `crap4csharp` and `mutate4csharp`,
 run after each sub-step and before a step closes (`DEV_APPROACH.md` §4). Their first run audited
@@ -357,6 +357,21 @@ left, seventeen are equivalent, two need a second tag the in-memory image cannot
 question about the reference: what a backwards `Skip` does from a record the tag lacks whose key
 sorts above every key (`013-coverage-audit/SUMMARY.md`, Deferred). Tests: 3276 unit (1 skipped), 1834
 golden. Committed and pushed.
+
+**Then multi-table relations, into v1.** Step 014 (`EXPR-ALIAS`, ADR-62) was researched before its
+design, in the reference and in the port. The reference's query refuses a filter naming a table outside
+its relation (−710), and the user chose the same; a tag naming another table is −510; and the
+expression engine is internal. So nothing a caller reaches would have evaluated another table's field.
+The user decided to bring relations into v1 instead, absorbing `EXPR-ALIAS` (**ADR-89**, superseding
+ADR-62; also: an alias two tables share is refused as ambiguous). Step 014 is abandoned with a
+`SUMMARY.md`. The research found one latent risk in the port, recorded in ADR-89: `SubtreeMatch`
+identifies a field without its table. Then [`specs/RELATIONS.md`](claude/specs/RELATIONS.md), written
+from r4relate.c, r4log.c and m4map.c, its central sections re-read against the source (§13): the tree,
+positioning a slave, the eager positioning of the tree, navigation, the scan join, a query over several
+tables, count, sort, and eight defects of the reference. It also found that the single-table `Query`
+moves backwards where the reference requires `relate4skipEnable` (E84417), unrecorded until now —
+kept, ADR-90; and a positioned slave selects the relation's tag, as in the reference, ADR-91. The
+capability is cut into steps 015-021, sort included at the user's call (`§3`). Committed, not pushed.
 
 ### Before it (2026-11-15)
 
@@ -1173,17 +1188,34 @@ because it planned to measure before `COLLATION` and the reverse happened.
 
 ## 3. Next
 
-### Step 014 — expressions over several open tables (`EXPR-ALIAS`)
+### `RELATE` — multi-table relations, cut into steps (ADR-89)
 
-An expression names a field of another open table and reads that table's current record; no
-relation is needed, so it comes ahead of them (ADR-62, `PORTING-PLAN.md` §5). It makes −510 — a tag
-expression naming another open table — reachable and gated. The risk is the optimizer: a field of
-another table must go to the per-record check, never to a tag.
+Relations come into v1 and absorb expressions over several tables; step 014 (`EXPR-ALIAS`) was
+abandoned before design, and [`specs/RELATIONS.md`](claude/specs/RELATIONS.md) is written. The cut
+agreed with the user (2026-11-24), each step designed and planned first and gated by a new generator
+case recording every table's position per row, forward and backward, with a `bitmapDisable` run for
+full-scan equivalence:
 
-### Step 015 — how much work does a query cost the reference?
+| Step | What | Needs |
+|---|---|---|
+| 015 | The tree and its API: `createSlave`, the setters and defaults, match length, the refusals; `ALIAS->FIELD` with the owning table in a field reference, and `SubtreeMatch` comparing it | — |
+| 016 | Positioning one slave from the master's current record: the key in the slave tag's form, exact and approx, by record number, the three actions on a miss (`doOne`/`doAll`) | 015 |
+| 017 | Navigation over a tree without scans: top, bottom, skip, a dropped row, end and beginning blanks | 016 |
+| 018 | A query over several tables: −710, the conjuncts' order, the master-only bitmap | 017 |
+| 019 | The scan join: nested loops, siblings concatenated, backwards | 017 |
+| 020 | Count | 018, 019 |
+| 021 | Sort, in v1 at the user's call; sorted rows kept in memory, no temporary file (§12 of the spec) | 019 |
 
-(Planned as 013, then 014; moved twice on 2026-10-30, behind the coverage clean-up and
-`EXPR-ALIAS`.)
+Out of scope, proposed in the spec's §12: `relate4retain`, `relate4skipMaster`, `relate4sortSeek`, the
+Win32 callbacks, `relate4lockAdd` (`LOCKING`). Decided with the user: backward movement needs no
+`skipEnable` (ADR-90, which also records the single-table `Query`'s existing behaviour), and positioning
+a slave selects the relation's tag on it, as the reference and VFP do (ADR-91). The sections of the spec
+not yet re-read against the source (§13) are re-read by the step that builds on each.
+
+### The counted query comparison — how much work does a query cost the reference?
+
+(Planned as 013, then 014, then 015; moved on 2026-10-30 behind the coverage clean-up and
+`EXPR-ALIAS`, and on 2026-11-24 behind `RELATE`. It takes a number when it starts.)
 
 **`QUERY`'s performance has never been compared against the C library.** Step 009 measured seek and
 walk — 1.36–1.43× slower per seek, **2.45× faster** on a walk — but it predates the optimizer, and its

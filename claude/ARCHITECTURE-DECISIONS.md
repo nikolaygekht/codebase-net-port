@@ -2185,7 +2185,7 @@ it is fixed there.
 **Not done.** No null filter is added to the query lists: the reference's own scan answer would be
 the sticky one, so its record sets would disagree with the port by design and gate nothing.
 
-## ADR-62 — Expressions over several open tables come into v1, ahead of relations and apart from them · accepted
+## ADR-62 — Expressions over several open tables come into v1, ahead of relations and apart from them · superseded by ADR-89
 
 **Date.** 2026-10-30. Decided by the user while step 012's tag-context parse was being planned.
 
@@ -3036,3 +3036,96 @@ non-letter in it would not have shown.
 **Rejected — recasting every expansion as explicit weights:** one form instead of two, but it rewrites
 the tables CodeBase's arrays are ported verbatim into, for eleven bytes on six pairs that need it.
 **Rejected — keeping the letter pairs in the corpus:** some 800 KB a table to prove a negative once.
+
+---
+
+## ADR-89 — Multi-table relations come into v1, and expressions over several tables come with them · accepted
+
+**Date.** 2026-11-24. Decided by the user while step 014 (`EXPR-ALIAS`) was being designed.
+**Supersedes [ADR-62](#adr-62).**
+
+**Context.** ADR-62 put expressions over several open tables ahead of relations, as a capability of
+their own, so that −510 would become testable and the parser change would not wait for the join
+machinery. Designing step 014 found what that left out. The reference's query refuses a filter
+naming a table outside its relation tree — `relate4verifyExpression` raises −710 (r4relate.c:4024-4052)
+— and the user chose to refuse it the same way. A tag naming another table is refused with −510
+(e4parse.c:2383-2387). The expression engine is internal (ADR-51). So without relations nothing a
+caller can reach would ever evaluate another table's field: the step would have delivered other
+refusal codes in place of today's −210, and code nothing runs.
+
+**Decision.** Multi-table relations — `relate4createSlave` and the navigation and join machinery of
+r4relate.c — move from `PORTING-PLAN.md` §2.3 into v1, as the capability `RELATE` (P1), and it absorbs
+`EXPR-ALIAS`: resolving an alias among the open tables, reading another table's field from its current
+record, the −510 and −710 refusals, and the optimizer's guarantee that a term reading another table's
+field never reaches a tag. Its behaviour is first written down as `specs/RELATIONS.md` from the source,
+as `QUERY-OPTIMIZER.md` was before step 011, and then cut into steps. Step 014 is abandoned before any
+code; its folder keeps a `SUMMARY.md` saying why.
+
+**Carried over from step 014's design, decided by the user the same day:**
+
+- **A query whose filter names a table outside the relation is refused** with −710, as the reference
+  refuses it.
+- **An alias that two open tables share is refused as ambiguous** where an expression names it. The
+  reference's shipping build takes the first table opened (C4CODE.C:2741), so the answer would depend
+  on the order of opening; its `E4MISC` build raises, and this library does the same. A table's alias is
+  the name it was opened by, without path or extension, blanks replaced by `_` (D4OPEN.C:785-787,
+  d4data.c:127-142), and matched without regard to case (u4name.c:1229-1242); changing it
+  (`d4aliasSet`) is not in scope until something needs it.
+
+**And a latent risk to close with it.** `SubtreeMatch.SameField` decides that a filter's field is a
+tag's field by name, type, width, decimals and offset, without the table, because one table per
+expression made the table redundant. Once a field may belong to another table, a field of a second
+handle on the same file — or of any table sharing a field's shape — would match the master's tag and
+answer from an index for a value it never looked up. The reference checks the owning table
+(r4log.c:176-190); so must this library, from the first step that resolves a foreign field.
+
+**Rejected — `EXPR-ALIAS` alone, as ADR-62 planned:** see the context. **Rejected — accepting a query
+over an unrelated table, as a divergence in the direction of more:** the user chose to match the
+reference.
+
+---
+
+## ADR-90 — A query and a relation move backwards without being asked to allow it · accepted
+
+**Date.** 2026-11-24. Decided by the user while `specs/RELATIONS.md` was being written.
+
+**Context.** The reference refuses `relate4skip` backwards unless `relate4skipEnable` was called:
+`e4relate`, E84417 (r4relate.c:4739-4743). `relate4bottom` turns backward skipping on itself, and
+re-initialises the relation to do it (r4relate.c:804-808). A sorted relation read backwards without it
+is refused the same way (r4relate.c:5341-5348). The reason is the sort engine, which hands out rows only
+forward and needs a temporary file to go back (`RELATIONS.md` §9.3). The single-table `Query` ported in
+step 011 has moved backwards freely from the start — `Previous`, `Skip(-n)` — and nothing recorded that
+as a divergence; writing the relations spec found it.
+
+**Decision.** Backward movement needs no permission, for a single-table query and for a relation alike.
+There is no `skipEnable` in the API, and E84417 is never raised. A sorted relation keeps its rows so it
+can move both ways (`RELATIONS.md` §12).
+
+**Why.** The refusal guards a limitation of the reference's sort engine, not a meaning. Reproducing it
+would make a caller ask for something the library can always give, and would add a mode in which the same
+call succeeds or fails.
+
+**Consequence.** A caller who relied on the reference raising E84417 for a backward skip gets a move
+instead. `README.md`'s "Differences from CodeBase" says so.
+
+**Rejected — reproducing `relate4skipEnable` and E84417:** see above.
+
+---
+
+## ADR-91 — Positioning a slave selects the relation's tag on it, as the reference does · accepted
+
+**Date.** 2026-11-24. Decided by the user while `specs/RELATIONS.md` was being written.
+
+**Context.** Each lookup of a slave calls `d4tagSelect(slave, dataTag)` (r4relate.c:2942): after its
+relation positions it, the slave's selected tag is the relation's tag, or none for a relation by record
+number. In Visual FoxPro a relation works through the child's controlling index, so there too the child
+is ordered by the relation's index while the relation drives it.
+
+**Decision.** The port reproduces it: positioning a slave selects the relation's tag on that table.
+
+**Why.** It matches both the reference and Visual FoxPro, and a caller who moves a slave's cursor
+after a relation positioned it gets the order both engines give.
+
+**Rejected — leaving the slave's selection alone:** a cleaner separation, but an answer neither engine
+gives for the same calls.
+

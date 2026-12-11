@@ -72,15 +72,36 @@ public sealed class RelationTreeTests
         relation.Children.Should().Equal(child);
     }
 
-    [Fact]
-    public void AChildWithoutATagIsRelatedByRecordNumberAndAnyExpressionIsAccepted()
+    [Theory]
+    [InlineData("P_INT")]
+    [InlineData("P_NUM")]
+    [InlineData("P_NUM * 2")]
+    public void AChildWithoutATagIsRelatedByRecordNumberThroughANumber(string expression)
     {
         using var tables = new Tables();
         var relation = new Relation(tables.Parent);
 
-        RelatedTable child = relation.AddChild(tables.Child, "P_TEXT", childTag: null);
+        RelatedTable child = relation.AddChild(tables.Child, expression, childTag: null);
 
         child.ChildTag.Should().BeNull();
+    }
+
+    /// <summary>
+    /// A record number is a number. Visual FoxPro refuses a character expression into a table with no
+    /// index (error 26), and so does this library, whatever the text holds (ADR-96).
+    /// </summary>
+    [Theory]
+    [InlineData("P_TEXT")]
+    [InlineData("P_DATE")]
+    [InlineData("P_INT = 1")]
+    public void AChildWithoutATagRefusesAParentExpressionThatIsNotANumber(string expression)
+    {
+        using var tables = new Tables();
+        var relation = new Relation(tables.Parent);
+
+        relation.Invoking(r => r.AddChild(tables.Child, expression, childTag: null))
+            .Should().Throw<CodeBaseException>().Which.Code.Should().Be(ErrorCode.Relate);
+        relation.Children.Should().BeEmpty();
     }
 
     [Fact]

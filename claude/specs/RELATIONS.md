@@ -155,7 +155,12 @@ closes every table in the tree. Slaves are freed last first (r4relate.c:1945-195
 
 1. `masterExpr` is evaluated in the master's context with `expr4key(masterExpr, &ptr, slaveTagFile)`
    (r4relate.c:2514-2517): the value is converted to **the slave tag's key format and collation**
-   (E4EXPR.C:755-812).
+   (E4EXPR.C:755-812). For a tag whose expression is `ASCEND()`/`DESCEND()` of a string the value is
+   copied **unconverted** (`hasAscendOrDescend`, E4EXPR.C:674), while the tag's keys are converted, so
+   such a relation finds nothing (corpus `RELPOS`, r15; the port converts, ADR-94). Under a collation
+   the key is the collated one at the expression's width, and the match length, which is the
+   *uncollated* length (§2.4), cuts it: a GENERAL key of eight characters is compared over its first
+   eight bytes, heads and the start of the tails, so `ECOLE` does not find `école` (r13.p7).
 2. Nulls are reconciled between the expression and the tag (S4FOX, r4relate.c:2521-2570):
    - a nullable expression, a tag that is not: the null marker is dropped and the length shortened by
      one. For a null value the key bytes are already zero (E4EXPR.C:798-799); the `memset(*ptr, len, 0)`
@@ -184,7 +189,14 @@ closes every table in the tree. Slaves are freed last first (r4relate.c:1945-195
 
 ### 3.3 A record-number lookup — `relate4lookupRecno` (r4relate.c:2412-2460)
 
-`recno = (S4LONG)expr4double(masterExpr)`, then `d4go` with `errGo` off. Out of range, `d4go` blanks the
+`recno = (S4LONG)expr4double(masterExpr)`, then `d4go` with `errGo` off. `expr4double` reads a double
+or date double as is, a numeric field's text and a character value through `c4atod`, a date field as
+its Julian day, and **every other type — integer, logical, currency, datetime — as 0.0**
+(E4EXPR.C:147-180), so a relation by record number over an `I` field never finds a record (corpus
+`RELPOS`, r18). A **negative** number is not a miss: `d4go` raises `e4parm` (−930) (r16.p5). Visual
+FoxPro differs on both counts (`net/corpus/vfp/VFPRELNO.vfp.dump.txt`): it goes to the record an
+integer names, treats 0, −1 and a number past the end as end of file, and refuses a character
+expression into a table with no index (error 26). The port follows it (ADR-94, ADR-96). Out of range, `d4go` blanks the
 record, sets `recNum = -1` and returns `r4entry` (d4go.c:234-243): approx then goes to end of file and
 returns 0; exact and scan take the miss.
 
@@ -519,13 +531,19 @@ Return codes: `r4success` 0, `r4after` 2, `r4eof` 3, `r4bof` 4, `r4entry` 5, `r4
 4. **`relate4sortSetTag` neither redirects to the root nor invalidates** (r4relate.c:5755-5763): set on a
    slave it does nothing, and set after a sort was built it does not rebuild it.
 5. **The blank action leaves the slave's own slaves unblanked**; they are looked up from the blank
-   record and may match blank keys (r4relate.c:2773-2781).
+   record and may match blank keys (r4relate.c:2773-2781). Witnessed by corpus `RELPOS`, tree t1:
+   on a child miss the grandchild lands on `PGRAND`'s blank key. The port blanks them (ADR-93).
 6. `relate4count` reads `isInitialized` uninitialised when the relation was not initialised
    (r4relate.c:6897, 6931); `relate4countDo` tests the **master's** `errorAction` where it means the
    child's, right only because `relate4countCanApprox` filtered first (r4relate.c:6752).
 7. `masterExpr` is leaked on E84404 (r4relate.c:1366); the null-path `memset` does nothing
    (r4relate.c:2538, harmless, §3.1).
 8. The slave bitmap checks are dead code: slave sets are never built (§7.5).
+9. **`relate4doAll` walks the children in reverse** (`dir == 0` takes `l4prev`, §4.1), where navigation
+   walks them forward, so a child whose expression reads an earlier sibling's field is positioned from
+   that sibling's old record (`RELPOS` t2). The port walks forward (ADR-93).
+10. **A relation through an `ASCEND()`/`DESCEND()` tag never matches** (§3.1, `RELPOS` r15), and a
+    negative record number raises −930 (§3.3, r16.p5). The port converts and misses (ADR-94).
 
 ---
 
@@ -542,6 +560,9 @@ Facts that bear on design, not decisions.
 - **Field identity must include the table.** §7.5 is the reference's rule. The port's
   `SubtreeMatch.SameField` has included it since step 015 (ADR-89): it compares a field's owning handle
   by reference, so a second handle on the same file is another table.
+- **Positioning in the port** (step 016): `RelatedTable.Position` is `relate4doOne`,
+  `RelationNode.PositionChildren` is `relate4doAll` from a node, with §11's items 5, 9 and 10 decided
+  otherwise (ADR-93, ADR-94).
 - **The slave's selected tag changes** under the reference (§3.5), and the port reproduces it
   (ADR-91): Visual FoxPro's relation drives the child through its controlling index too.
 - **Out of scope, proposed:** `relate4retain`, `relate4skipMaster`, `relate4sortSeek` (they depend on
@@ -564,6 +585,10 @@ writing:** §2.2 (`relate4createSlave`, and `tfile4type`/`expr4type`), §2.4 (`r
 (`relate4lookupError`, `f4flagIsSetFlip`), §4.1 (`relate4readRest`, `d4recCountGreater`), §5.3's
 backward-skip switch and its `r4bof` conversion, §5.4's E84417, §6.1's `relate4nextRecordInScan`, §7.1
 (`relate4verifyExpression`), §9.3's temporary file and E84417.
+**Re-read 2026-12-10, before step 016's design:** §3.1 to §3.5 again (`relate4evaluateMasterExpression`,
+`expr4key`, `expr4keyConvert`, `expr4keyConvertIndexStr`, `relate4lookupTag`, `relate4tagSeek`,
+`relate4lookupRecno`, `expr4double`, `relate4lookupError`, `relate4lookup`) and §4.4 (`relate4doAllLow`,
+`relate4doOne`). §3.1 and §3.3 gained what `RELPOS` showed.
 **Re-read 2026-12-10, before step 015's design:** §2.1 (`relate4initRelate`), §2.3 (`relate4type`,
 `relate4errorAction`), §2.4 again, the parser and alias citations of §7.2 (`expr4parseField`,
 `getData4fromName`, `tran4dataName`, `u4namePiece`, `d4aliasFix`), and r4log.c:176-190 for §7.5's

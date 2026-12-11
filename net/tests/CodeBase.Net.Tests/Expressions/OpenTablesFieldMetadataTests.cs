@@ -182,5 +182,7 @@ public sealed class OpenTablesFieldMetadataTests
     private sealed class Owner(string alias) : IFieldOwner
     {
         public string Alias => alias;
+
+        public EvaluationContext ReadingContext() => throw new NotSupportedException("Resolving a name reads no record.");
     }
 }

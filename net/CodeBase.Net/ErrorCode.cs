@@ -166,6 +166,16 @@ public enum ErrorCode
     Relate = -710,
 
     /// <summary>
+    /// A related table has no record matching its parent's, and its relation was told to stop there.
+    /// </summary>
+    /// <value>
+    /// The C library's [c]e4lookupErr[/c] (d4defs.h:2006). Raised when a child whose missing-record
+    /// action is [c]Terminate[/c] finds no record, and when [c]PositionChildren[/c] meets a child whose
+    /// action is [c]Skip[/c] (r4relate.c:1620-1627, 2897-2902).
+    /// </value>
+    LookupError = -720,
+
+    /// <summary>
     /// An operation was asked for in a state that has no meaning for it.
     /// </summary>
     /// <value>

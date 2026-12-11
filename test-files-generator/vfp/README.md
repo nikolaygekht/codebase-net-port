@@ -59,6 +59,7 @@ script is checked in for provenance and so the next run is the same run.
 
 | File | What it is |
 |---|---|
+| `VFPRELNO.vfp.dump.txt` | `vfprelno.prg` (step 016's close): `VAL()` of text with something after the number, and a relation by record number with a numeric, an integer, a character and a `VAL()` parent expression. The evidence for ADR-96 |
 | `VFPFUNC.DBF` + `.cdx` | 16 records, **18 tags** — one per VFP-only function, plus four shared-name probes. The tag headers carry VFP's own **key length** and the leaves its own **key bytes** |
 | `VFPFVAL.DBF` | one record per constant expression, the result stored in a field **of its own type** |
 | `VFPFUNC.vfp.dump.txt`, `VFPFVAL.vfp.dump.txt` | what VFP says about both, for review and diff |

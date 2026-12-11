@@ -15,4 +15,7 @@ internal sealed class TableFieldOwner(Table table) : IFieldOwner
 {
     /// <inheritdoc/>
     public string Alias => table.Alias;
+
+    /// <inheritdoc/>
+    public EvaluationContext ReadingContext() => table.ClaimedEvaluationContext();
 }

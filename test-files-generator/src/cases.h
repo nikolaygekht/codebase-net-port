@@ -42,6 +42,7 @@ int caseWstr( CODE4 *cb, const char *outDir );      /* WSTR.DBF     — 0x30 + C
 int caseCbColl( CODE4 *cb, const char *outDir );    /* CBCP1250/CBCP1252/CBCP850.DBF — 0x30 + CDX, CodeBase's CBnnnnn collations */
 int caseWgen( CODE4 *cb, const char *outDir );      /* WGEN.DBF     — 0x30 + CDX, cp1252, collated W and O keys */
 int caseRelTree( CODE4 *cb, const char *outDir );   /* RTPARENT/RTCHILD/RTGRAND.DBF — 0x30 + CDX, the relation tree (RELTREE.relate.dump.txt) */
+int caseRelPos( CODE4 *cb, const char *outDir );    /* PPARENT/PCHILD/PGRAND/PSIB/PTHIRD.DBF — 0x30 + CDX, positioning children (RELPOS.relate.dump.txt) */
 
 /* The one benchmark case: a workload, not an expectation. It writes into a
  * `benchmark` subdirectory of the output and has no dump, because nothing

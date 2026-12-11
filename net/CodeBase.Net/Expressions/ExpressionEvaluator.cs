@@ -300,9 +300,10 @@ internal sealed class ExpressionEvaluator
     /// <summary>
     /// Reads the field a loader row names, in the form that row's type calls for.
     /// </summary>
-    private static ExpressionValue LoadField(ExpressionNode node, EvaluationContext context)
+    private static ExpressionValue LoadField(ExpressionNode node, EvaluationContext compiling)
     {
         FieldDefinition field = node.Field!.Value.Definition;
+        EvaluationContext context = ReadingContextOf(node, compiling);
         RecordBuffer record = context.Record
             ?? throw new CodeBaseException(
                 ErrorCode.NotSupported,
@@ -341,6 +342,18 @@ internal sealed class ExpressionEvaluator
 
         return IsFieldNull(record, field, context) ? value.AsNull() : value;
     }
+
+    /// <summary>
+    /// Gets what a field node is read from: its own table's current state where it names another table, the evaluation's otherwise.
+    /// </summary>
+    /// <value>
+    /// The record, the null flags and the memo file all come from the field's table, because a field
+    /// of another table is that table's whole reading (e4parse.c:2465-2485, F4FIELD.C:1830-1849). The
+    /// rest of the evaluation -- case mapping, the date picture, the clock -- stays the compiling
+    /// table's, since those belong to the expression and not to the field.
+    /// </value>
+    private static EvaluationContext ReadingContextOf(ExpressionNode node, EvaluationContext compiling) =>
+        node.Field?.Foreign is IFieldOwner owner ? owner.ReadingContext() : compiling;
 
     /// <summary>
     /// Answers whether the record marks this field absent.
@@ -1428,9 +1441,9 @@ internal sealed class ExpressionEvaluator
             });
         }
 
-        if (context.Record is RecordBuffer record
-            && source.Field?.Definition is FieldDefinition field
-            && FieldValueDecoder.IsMemo(field))
+        if (source.Field?.Definition is FieldDefinition field
+            && FieldValueDecoder.IsMemo(field)
+            && ReadingContextOf(source, context).Record is RecordBuffer record)
         {
             return ExpressionValue.Logic(FieldValueDecoder.MemoBlock(record, field) == 0);
         }

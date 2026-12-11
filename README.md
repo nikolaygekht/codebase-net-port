@@ -124,6 +124,21 @@ it in [the decision record](claude/ARCHITECTURE-DECISIONS.md):
 - **A relation by record number cannot be made a scan** (ADR-92). Setting `RelatedTable.Type` to
   `Scan` on a child with no tag is refused at once; CodeBase accepts it and then dereferences a null
   pointer when the relation moves.
+- **`PositionChildren` positions children in the order they were added** (ADR-93). CodeBase's
+  `relate4doAll` walks them in reverse, though its navigation walks them forward, so a child whose
+  parent expression reads an earlier sibling's field was positioned from that sibling's old record.
+- **A child left blank leaves its children blank** (ADR-93). CodeBase seeks them by the blank record's
+  keys, so a grandchild of a child with no match could land on a record whose key is blank.
+- **A relation through a tag over `ASCEND()` or `DESCEND()` of a string finds its record** (ADR-94).
+  CodeBase seeks such a tag with the parent's value unconverted, so it never finds anything; here the
+  value goes through the tag's transform, as `Seek` does, over its own length, so a parent shorter
+  than the field is a prefix there as through a plain tag (ADR-95).
+- **A negative record number from a parent is a miss** (ADR-94), handled by the child's
+  missing-record action like zero. CodeBase raises `e4parm` there.
+- **A relation by record number takes a number** (ADR-96), as in Visual FoxPro. An integer, a currency
+  or any other number is the record number, where CodeBase reads an integer as zero and never finds a
+  record; a character, date or logical expression is refused when the child is added, where CodeBase
+  reads text by rules its source does not show. `VAL(field)` relates by the number a text field holds.
 - **A query's `Bottom` that finds nothing sets `Eof`, in every path** (ADR-69). CodeBase returns end of
   file there too, but in two of its three paths leaves `relate4eof` false.
 - **Visual FoxPro's functions are understood** (ADR-43) — `ABS`, `ROUND`, `MOD`, `SQRT`, `LOWER`, `AT`,

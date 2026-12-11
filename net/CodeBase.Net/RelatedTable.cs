@@ -1,3 +1,4 @@
+using CodeBase.Net.Expressions;
 using CodeBase.Net.Relations;
 
 namespace CodeBase.Net;
@@ -47,6 +48,38 @@ public sealed class RelatedTable : RelationNode
     /// Gets the tag the parent expression's value is sought in, or null where this table is related by record number.
     /// </summary>
     public Tag? ChildTag { get; }
+
+    /// <summary>
+    /// Puts this table on the record its parent's current record names.
+    /// </summary>
+    /// <exception cref="CodeBaseException">
+    /// No record matches and the missing-record action is [c]Skip[/c] ([c]ErrorCode.Relate[/c]) or
+    /// [c]Terminate[/c] ([c]ErrorCode.LookupError[/c]); or the parent expression cannot be evaluated.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">This table or its parent has been closed.</exception>
+    /// <value>
+    /// CodeBase's [c]relate4doOne[/c]. The parent expression is evaluated over the parent's current
+    /// record, reading any other table's field where that table stands now.
+    ///
+    /// With a tag, the value is sought in it over [c]MatchLength[/c] bytes, and the tag is left
+    /// selected on this table (ADR-91). An exact or scan relation goes to the first matching record. An
+    /// approximate one goes to the first record not below the value, or past the end, which is not a
+    /// miss. Without a tag, the value is a record number and no tag is left selected.
+    ///
+    /// When nothing matches: under [c]Blank[/c] this table is left on a blank record past its end;
+    /// under [c]Skip[/c] or [c]Terminate[/c] the call fails and the record stays where it was. This
+    /// table's own children are not touched; [c]PositionChildren[/c] positions them.
+    ///
+    /// Where this differs from CodeBase: a tag over [c]ASCEND()[/c] or [c]DESCEND()[/c] of a string is
+    /// sought through that transform and finds its record, which CodeBase's never does; and a negative
+    /// record number is a miss like zero, where CodeBase raises (ADR-94).
+    /// </value>
+    public void Position() => RelationLookup.Position(this, inTree: false);
+
+    /// <summary>
+    /// Gets the parent expression as it was compiled over the parent table.
+    /// </summary>
+    internal CompiledExpression Compiled => admitted.Compiled;
 
     /// <summary>
     /// Gets or sets how this table's record is found from its parent's.

@@ -49,6 +49,9 @@ internal static class RelationRules
         child.EnsureOpen();
         CompiledExpression compiled = parent.Table.CompileExpression(parentExpression);
 
+        if (childTag is null)
+            RequireANumber(compiled);
+
         TagKeyShape? shape = childTag is null ? null : child.DescribeTag(childTag);
         if (shape is TagKeyShape known && childTag is not null)
             RequireSameType(compiled, known.Expression, childTag.Name);
@@ -110,6 +113,26 @@ internal static class RelationRules
         }
 
         return Math.Min(requested, baseLength);
+    }
+
+    /// <summary>
+    /// Refuses a parent expression that is not a number, for a relation by record number (ADR-96).
+    /// </summary>
+    /// <param name="parent">The compiled parent expression.</param>
+    /// <exception cref="CodeBaseException">The expression's result is not a number ([c]ErrorCode.Relate[/c]).</exception>
+    /// <value>
+    /// Visual FoxPro refuses a character expression into a table with no index (error 26), and a
+    /// record number is a number. CodeBase accepts anything and reads text through a conversion whose
+    /// rules are not in its source; refusing it is what keeps a relation from guessing.
+    /// </value>
+    public static void RequireANumber(CompiledExpression parent)
+    {
+        if (!RelationRecordNumber.Reads(parent.ResultType))
+        {
+            throw new CodeBaseException(
+                ErrorCode.Relate,
+                $"A relation without a tag goes to a record number, and '{parent.Source}' produces {parent.ResultType}, not a number; write VAL() around text that holds one.");
+        }
     }
 
     /// <summary>

@@ -74,7 +74,7 @@ public sealed class FoxNumericGoldenTests
             total += ExpectedCount(dump);
         }
 
-        total.Should().Be(954);
+        total.Should().Be(976);
     }
 
     [Fact]

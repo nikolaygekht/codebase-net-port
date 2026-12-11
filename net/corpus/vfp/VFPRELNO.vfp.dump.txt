@@ -1,0 +1,43 @@
+# CodeBase.NET VFP oracle: a number read from text, and a relation by record number
+# Written by test-files-generator/vfp/vfprelno.prg in Visual FoxPro 9.
+# Do not edit by hand; re-run the script in the VM instead.
+producer     "Visual FoxPro 09.00.0000.5815 for Windows [Oct 15 2007 09:11:06] Product ID 76683-335-9735121-18548"
+
+[val]
+  VAL("12")              -> 12.000000000000 (N)   ; control
+  VAL("12abc")           -> 12.000000000000 (N)   ; a number, then letters
+  VAL("12 abc")          -> 12.000000000000 (N)   ; a number, a blank, letters
+  VAL("  12.70")         -> 12.700000000000 (N)   ; leading blanks, as a numeric field's text
+  VAL("2.7xyz")          -> 2.700000000000 (N)   ; a fraction, then letters
+  VAL("-1abc")           -> -1.000000000000 (N)   ; a sign
+  VAL("abc12")           -> 0.000000000000 (N)   ; letters first
+  VAL("beta")            -> 0.000000000000 (N)   ; no digits at all
+  VAL("")                -> 0.000000000000 (N)   ; empty
+  VAL("1e3x")            -> 1000.000000000000 (N)   ; an exponent
+  VAL("1,5")             -> 1.000000000000 (N)   ; a comma
+
+[relation]
+  ; P_NUM -- numeric: 2, 2.7, 0, -1, count + 1
+  P_NUM          set
+  P_NUM          parent 1 -> child 2 eof=0 name="two     "
+  P_NUM          parent 2 -> child 2 eof=0 name="two     "
+  P_NUM          parent 3 -> child 6 eof=1 name="        "
+  P_NUM          parent 4 -> child 6 eof=1 name="        "
+  P_NUM          parent 5 -> child 6 eof=1 name="        "
+  ; P_INT -- integer: 2, 0, -1, 5, count + 1
+  P_INT          set
+  P_INT          parent 1 -> child 2 eof=0 name="two     "
+  P_INT          parent 2 -> child 6 eof=1 name="        "
+  P_INT          parent 3 -> child 6 eof=1 name="        "
+  P_INT          parent 4 -> child 5 eof=0 name="five    "
+  P_INT          parent 5 -> child 6 eof=1 name="        "
+  ; P_TEXT -- character: a number, a number then letters, letters, blank
+  P_TEXT         set raises 26 Table has no index order set.
+  ; VAL(P_TEXT) -- character through VAL
+  VAL(P_TEXT)    set
+  VAL(P_TEXT)    parent 1 -> child 2 eof=0 name="two     "
+  VAL(P_TEXT)    parent 2 -> child 6 eof=1 name="        "
+  VAL(P_TEXT)    parent 3 -> child 3 eof=0 name="three   "
+  VAL(P_TEXT)    parent 4 -> child 6 eof=1 name="        "
+  VAL(P_TEXT)    parent 5 -> child 6 eof=1 name="        "
+

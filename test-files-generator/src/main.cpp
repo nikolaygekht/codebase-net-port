@@ -78,6 +78,7 @@ int main( int argc, char **argv )
    if ( rc == 0 ) rc = caseCbColl( &cb, outDir );
    if ( rc == 0 ) rc = caseWgen( &cb, outDir );
    if ( rc == 0 ) rc = caseRelTree( &cb, outDir );
+   if ( rc == 0 ) rc = caseRelPos( &cb, outDir );
 
    /* Last, and not part of the corpus proper: the benchmark table, into
     * <outDir>\benchmark, with no dump. */

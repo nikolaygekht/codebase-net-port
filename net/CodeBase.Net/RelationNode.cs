@@ -55,15 +55,17 @@ public abstract class RelationNode
     /// </exception>
     /// <exception cref="CodeBaseException">
     /// The expression cannot be compiled over this table, with the parser's code; or its result type
-    /// differs from the type of the tag's keys ([c]ErrorCode.Relate[/c]).
+    /// differs from the type of the tag's keys; or, without a tag, it is not a number
+    /// ([c]ErrorCode.Relate[/c] for both).
     /// </exception>
     /// <exception cref="ObjectDisposedException">This table or the child has been closed.</exception>
     /// <value>
     /// CodeBase's [c]relate4createSlave[/c]. The expression is compiled once, here, over this table;
     /// it may name another open table's field through that table's alias. With a tag, its result type
     /// must equal the type of the tag's own expression: [c]VAL(X)[/c], a computed number, does not
-    /// match a tag over a numeric field, whose keys are the field's. Without a tag nothing is checked,
-    /// as CodeBase checks nothing.
+    /// match a tag over a numeric field, whose keys are the field's. Without a tag the expression is a
+    /// record number and must be a number, as Visual FoxPro requires; CodeBase checks nothing there
+    /// (ADR-96).
     ///
     /// A table may be in a tree once. A self-join relates a second handle on the same file, which is
     /// another table; giving it an alias of its own is how an expression tells the two apart.
@@ -78,6 +80,55 @@ public abstract class RelationNode
         children.Add(added);
 
         return added;
+    }
+
+    /// <summary>
+    /// Positions every table below this node, each from its parent's current record.
+    /// </summary>
+    /// <exception cref="CodeBaseException">
+    /// A table below has no record matching its parent's and its missing-record action is [c]Skip[/c]
+    /// or [c]Terminate[/c] ([c]ErrorCode.LookupError[/c]); or a parent expression cannot be evaluated.
+    /// The tables positioned before it stay where they were put; the rest are not touched.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">A table of the tree has been closed.</exception>
+    /// <value>
+    /// CodeBase's [c]relate4doAll[/c], from this node. On the [c]Relation[/c] that is the whole tree;
+    /// on a child it is that child's subtree, and the child itself is not moved.
+    ///
+    /// The walk goes down before it goes across: a child, then everything below it, then the next
+    /// child, in the order they were added. So a parent expression that reads a field of an earlier
+    /// sibling reads it where that sibling has just been put. A child left blank past its end -- by a
+    /// miss under [c]Blank[/c], or by an approximate relation running past the last key -- leaves
+    /// every table below it blank past its end too, without seeking them.
+    ///
+    /// Where this differs from CodeBase (ADR-93): CodeBase walks the children in reverse here, though
+    /// not when it navigates, so a sibling is positioned from an earlier sibling's old record; and it
+    /// seeks a blank child's children by the blank record's keys, which can find a record whose key
+    /// is blank.
+    /// </value>
+    public void PositionChildren() => PositionBelow(this, blank: false);
+
+    /// <summary>
+    /// Positions a node's children and their subtrees, or blanks them where the node was left blank.
+    /// </summary>
+    private static void PositionBelow(RelationNode node, bool blank)
+    {
+        foreach (RelatedTable child in node.children)
+        {
+            bool onRecord;
+
+            if (blank)
+            {
+                child.Table.MovePastEndForRelation();
+                onRecord = false;
+            }
+            else
+            {
+                onRecord = RelationLookup.Position(child, inTree: true);
+            }
+
+            PositionBelow(child, blank: !onRecord);
+        }
     }
 
     /// <summary>

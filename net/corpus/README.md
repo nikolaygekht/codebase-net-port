@@ -45,6 +45,7 @@ turns out to be untested, add a generator case and regenerate.
 | `WSTR.DBF` + `.cdx` | `0x30` | **CodeBase's `'W'` and `'O'` UTF-16 fields**, code page `0xC9` (cp1251). 26 records: ASCII, Cyrillic, a value of exactly the width and one cut at it, an empty and a never-assigned one (U+2000 tails), code points Windows best-fits and .NET does not, ones cp1251 holds, one with no near character, a surrogate pair, an embedded U+2000, a repeat. Tags `W_ASC`, `W_DESC` over `K_W`, `O_ASC` over `K_O`, `S_ASC` over `STR(K_W)`, by `i4create`. Beside the usual dumps, `WSTR.expr.dump.txt` (the field expressions and `STR` forms, their values, three refusals) and six filters over `STR(K_W)`. **Generated on a host whose ANSI code page is 1251**, because the reference narrows `STR` by it; the case refuses to run elsewhere. ADR-76, ADR-77. |
 | `CBCP1250.DBF`, `CBCP1252.DBF`, `CBCP850.DBF`, each + `.cdx` | `0x30` | **CodeBase's `CBnnnnn` collations** (case `CBCOLL`), one table per code page — cp1250 (`0xC8`), cp1252 (`0x03`), cp850 (`0x02`) — each with one `C(12)` field holding every byte 1–255 alone and then words in the page's letters, under a machine tag `C_MACH` and the CodeBase collations: `C_HR` `CB00005` and `C_HRU` `CB00006` (Croatian, simple); `C_ES` `CB00009`/`CB00010` (Spanish, simple); `C_AVAYA` `CB00008`; `C_G437` `CB00003`, `C_G850` `CB00007` and `C_G1252` `CB00002` (GENERAL by name on a table of another code page). Simple keys are the field's width, the others twice it. 269, 267 and 262 records. ADR-84. |
 | `RTPARENT.DBF`, `RTCHILD.DBF` + `.cdx`, `RTGRAND.DBF` + `.cdx` | `0x30` | **The relation tree** (case `RELTREE`, step 015). `RTPARENT` holds one field per length and type a parent expression needs, `P_NTEXT` nullable. `RTCHILD` (cp1252) holds the child tags: `C_TEXT`, `C_NTEXT` over a nullable field, `C_CAND` a candidate tag over that same field, `C_UPPER`, `C_LEFT` over `LEFT(CH_TEXT,4)`, `C_GEN` under GENERAL by `i4tagAdd`, `C_NUM`, `C_INT`, `C_DATE`. `RTGRAND` is one level further down. Beside the usual dumps, `RELTREE.relate.dump.txt` records what the reference's relation calls return; see below. 3, 4 and 2 records. ADR-89, ADR-92. |
+| `PPARENT.DBF`, `PCHILD.DBF` + `.cdx`, `PGRAND.DBF` + `.cdx`, `PSIB.DBF` + `.cdx`, `PTHIRD.DBF` | `0x30` | **Positioning a child** (case `RELPOS`, step 016). `PPARENT` is the parent: seven records chosen for the rows each catches (`claude/dev/016-child-positioning/PLAN.md`), `P_NTEXT` nullable and null in one. `PCHILD` (cp1252) has `alpha`, `beta` twice, `betamax`, `delta`, a record with every key blank and `CH_NTEXT` null, `gamma` **deleted**, and `école`; and the tags `C_TEXT`, `C_NTEXT`, `C_NUM`, `C_DATE`, `C_INT`, `C_DESC` (descending flag), `C_DEXP` over `DESCEND(CH_TEXT)`, `C_GEN` under GENERAL, and over its wide copies `C_WMACH` (`W`), `C_WGEN` (`W` under GENERAL) and `C_O` (`O`); `PPARENT` carries the same text as `W` and `O` too. `PGRAND` holds a blank key, for the blank cascade; `PSIB` is a sibling whose parent expression reads `PCHILD->CH_LINK`; `PTHIRD` is a table outside every tree that a parent expression reads. Beside the usual dumps, `RELPOS.relate.dump.txt`; see below. 7, 8, 4, 4 and 3 records. ADR-93, ADR-94. |
 | `WGEN.DBF` + `.cdx` | `0x30` | **Collated Unicode keys** (case `WGEN`), cp1252: `K_W W(20)` and `K_O O(12)`, every code unit U+0001–U+00FF alone and then words — case and accent variants, æ, œ as U+0153 and as U+009C, ß, þ, Cyrillic, CJK, an empty and a blank value, real trailing spaces against the U+2000 tail, a surrogate pair, U+FFFF. Tags `W_MACH` (control), `W_GEN` and `O_GEN` (`GENERAL`), `W_AVAYA` (`CB00008`), `W_G850` (`CB00007`). No descending collated tag: the reference crashes dumping one. 279 records. ADR-85. |
 
 ## Benchmark data — `benchmark/`
@@ -85,6 +86,7 @@ tables from a fifth the same day.
 | `VFPG<cp>.DBF` + `.CDX` + `VFPG<cp>.vfp.dump.txt` | **VFP's GENERAL on thirteen code pages** (`vfpgen.prg`, ADR-86): 437, 620, 850, 852, 857, 861, 865, 895, 1250, 1252, 1254, 10000, 10029, each table written by VFP under that code page — 787 records of a `C(12)`: every byte alone, every byte beside two partners, runs of twelve — under one GENERAL tag. The port's GENERAL tables for eleven of them are recovered from these keys |
 | `VFP<NAM><cp>` (`.DBF` + `.CDX` + `.vfp.dump.txt`), `<NAM>` the collation's first three letters — `VFPRUS1251`, `VFPCZE1250`, `VFPHUN852`, … | **VFP's named collations** (`vfpgen.prg` with the name, ADR-87, ADR-88): the 51 (collation, code page) pairs VFP builds, each the same shape as `VFPG` — every byte alone, beside two partners (one on RUSSIAN cp10007; none on RUSSIAN cp866 and UNIQWT, which have no tail), the runs — then rows aimed at the collation's contractions: each alone, beside the partners, doubled, and with its first byte doubled (HUNGARY adds DZS and probes such as `CCS`, `DDZS`). 275 to 1004 records. The port's tables and weighed sequences for all 51 are recovered from these keys; `VisualFoxProGeneralGoldenTests` finds them by their dumps' first line |
 | `VFPPROP.DBF` + `.CDX` + `VFPPROP.vfp.dump.txt` | **What `PROPER` takes for a word** (`vfpprop.prg`, ADR-83): 292 values of a nullable `C(30)` on code page 1251 — 36 named probes, then every byte between two letters, and a null — under one tag, `PROPER(K)`, whose keys the port rebuilds |
+| `VFPRELNO.vfp.dump.txt` | **A number read from text, and a relation by record number** (`vfprelno.prg`, ADR-96): `VAL()` of text with something after the number (`VAL("12abc")` is 12), and `SET RELATION` into a table with no index with the parent expression numeric, integer, character and through `VAL()` — where the child lands, or the error (a character expression is refused, error 26). No table: the dump is the oracle |
 | `VFPBAND.DBF` + `.CDX` + `VFPBAND.vfp.dump.txt` | **Null operands of the VFP-only functions, and where they raise** (`vfpband.prg`, ADR-81, ADR-82): six records over a nullable `N(8,2)` and `C(10)` with nulls in each and in both, and **13 tags**, one per function, whose null keys the port must rebuild. The dump is the oracle for what has no bytes: `MOD` by zero and `SQRT` below zero raising (errors 1307, 61), null answers per argument position, and the operands `IIF`/`AND`/`OR` leave unevaluated |
 
 What they settled is in
@@ -122,8 +124,8 @@ The seven memo and type tables hold **32 records** each; rows 1-3 carry the edge
 minimum/maximum, blank/empty). The index tables hold 32, 600, 32 and 300 respectively — depth needs
 records, and a wide key needs fewer of them. `CMPMEMO` holds 8, one per payload length that matters,
 `QRYGATE` 24, `TAGCTX`, `TAGGEN` and `LONGNAME` 8 each, `RECNOTAG` 10, `DTMILLI` 300, `WSTR` 26,
-`TAGBAD` and `FLAGS30` 4, `CBCP1250`, `CBCP1252`, `CBCP850` 269, 267 and 262, `WGEN` 279, and
-`RTPARENT`, `RTCHILD`, `RTGRAND` 3, 4 and 2.
+`TAGBAD` and `FLAGS30` 4, `CBCP1250`, `CBCP1252`, `CBCP850` 269, 267 and 262, `WGEN` 279,
+`RTPARENT`, `RTCHILD`, `RTGRAND` 3, 4 and 2, and `PPARENT`, `PCHILD`, `PGRAND`, `PSIB`, `PTHIRD` 7, 8, 4, 4 and 3.
 
 ### What `CMPMEMO` pins down
 
@@ -140,7 +142,7 @@ record with no memo shows `block=0 type=0 stored=0`. Only this table has one.
 
 `CMPMEMO.fpt`'s compressed bytes are what zlib 1.3.1 produced; see the generator README.
 
-`CBCP1250`, `CBCP1252`, `CBCP850`, `CDXBASE`, `CDXDEEP`, `CDXCOLL`, `CDXTIME`, `DTMILLI`, `IDXONE`, `LONGNAME`, `QRYGATE`, `RECNOTAG`, `RTCHILD`, `RTGRAND`, `TAGBAD`, `TAGCTX`, `TAGGEN`, `WGEN` and `WSTR` are the tables whose header byte 28 carries the
+`CBCP1250`, `CBCP1252`, `CBCP850`, `CDXBASE`, `CDXDEEP`, `CDXCOLL`, `CDXTIME`, `DTMILLI`, `IDXONE`, `LONGNAME`, `PCHILD`, `PGRAND`, `PSIB`, `QRYGATE`, `RECNOTAG`, `RTCHILD`, `RTGRAND`, `TAGBAD`, `TAGCTX`, `TAGGEN`, `WGEN` and `WSTR` are the tables whose header byte 28 carries the
 production-index bit (`0x01`), which `i4create` sets when the index file is the table's own
 (`i4create.c:1404-1418`).
 
@@ -265,6 +267,25 @@ The error code is reset after every call, so no line inherits another's.
 | `[query]` | `relate4querySet` on a fresh `relate4init(RTPARENT)` | `q1`, `q2` |
 
 The row ids are the ones `claude/dev/015-relation-tree/PLAN.md` lists with what each covers.
+
+## The child-positioning dump
+
+`RELPOS.relate.dump.txt` records where the reference put a child, for `specs/RELATIONS.md` §3 and
+§4.4. Each line starts with its section and a row id, `r<n>.p<m>` for relation `n` and parent record
+`m` (`r20` adds `.third2` or `.thirdEof`, for where `PTHIRD` stood), or `t<n>.p<m>` for tree `n`.
+Every call starts from the parent on record `m` and every other table on record 1 with no tag
+selected.
+
+| Section | Each line |
+|---|---|
+| `r<n> create=` | the relation's creation, and the match length it ended with; `r22` is refused (−710) |
+| `[key]` | `expr4key`'s key for that parent record: `len=` and the bytes, before the reference's null-marker reconcile and its cut to the match length, which a static function makes |
+| `[doone]` | `relate4doOne`'s `rc` and `errorCode`, then `child=<record>,eof=,bof=,tag=` |
+| `[doall]` | `relate4doAll`'s `rc` and `errorCode`, then the child and the grandchild (`t1`, `t3`, `t4`) or the sibling (`t2`) in the same form |
+
+`r24`–`r26` relate the wide copies; `r27` is a short parent through the `DESCEND()` tag. The
+relations, trees and parent records, with what each row is there to catch, are listed in
+`claude/dev/016-child-positioning/PLAN.md`.
 
 ## The expression dumps
 

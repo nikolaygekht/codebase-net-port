@@ -457,7 +457,10 @@ internal sealed class TableTagCursor
             : forwards ? SeekOutcome.Eof : SeekOutcome.Bof;
     }
 
-    private SeekConverter Converter =>
+    /// <summary>
+    /// Gets the converter that turns values into this tag's keys, resolved on first use.
+    /// </summary>
+    public SeekConverter Converter =>
         converter ??= SeekConverter.For(
             tag.Inner.Header, fields, codePage, evaluation.Options, alias, longFieldNames);
 

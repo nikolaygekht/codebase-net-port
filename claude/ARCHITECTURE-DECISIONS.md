@@ -3170,3 +3170,148 @@ fields. `README.md`'s "Differences from CodeBase" lists the uniqueness check and
 second handle is open. **Rejected — an alias fixed at open:** a second way to say the same thing, and
 the reference's own call is a setter. **Rejected — refusing a tagless scan only when navigating:**
 the error would surface far from its cause.
+
+---
+
+## ADR-93 — Positioning children: `Position` and `PositionChildren`, children in the order they were added, and a blank child's children blank too · accepted
+
+**Date.** 2026-12-10. Decided by the user while step 016 (`016-child-positioning`) was being designed.
+
+**Context.** CodeBase positions children from their parent's current record with `relate4doOne`
+(one node) and `relate4doAll` (a node and everything below it) (`RELATIONS.md` §4.4). Two things it
+does there are observable without any error.
+
+- **`relate4doAll` walks the children in reverse.** It calls `relate4readRest(r, 0)`, whose passes
+  use `l4prev` whenever the direction is not 1 (§4.1). Navigation (`top`, `skip`) walks them forward.
+  So a child B whose parent expression reads a field of its sibling A is positioned from A's *old*
+  record by `relate4doAll`, and from A's new one by navigation.
+- **A child left blank does not blank its own children** (§11.5). They are looked up from the blank
+  record and may match a record whose key is blank. The authors' own comment calls this undocumented
+  (r4relate.c:2773-2781).
+
+**Decision.**
+
+- **The API.** `RelatedTable.Position()` positions one child from its parent's current record
+  (`relate4doOne`). `RelationNode.PositionChildren()` positions every table below the node; on the
+  `Relation` that is the whole tree (`relate4doAll`). Both return nothing: where a child landed is
+  read on its `Table`. A miss under `Blank` leaves the child on a blank record past its end. A miss
+  under `Skip` or `Terminate` raises.
+- **Children are positioned in the order they were added**, in `PositionChildren` as in navigation.
+- **A child left blank leaves its children blank too.** They are put on a blank record past their end
+  and not looked up.
+
+**Why.** Two orders for one tree make the same rows depend on which call produced them. A blank row
+whose grandchild matched a blank key is data nobody asked for: a wrong record, the thing this library
+refuses to return (CLAUDE.md, "a wrong record set is far worse than a slow one").
+
+**Consequence.** Both differ from CodeBase, and only in the cases above. The step's corpus case
+witnesses each, and `README.md`'s "Differences from CodeBase" says so.
+
+**Rejected — CodeBase's reverse order, and its blank cascade:** see above. **Rejected — returning a
+found-or-blank result:** the child's own state already says it, and a second answer could disagree
+with it.
+
+---
+
+## ADR-94 — A relation seeks an `ASCEND`/`DESCEND` tag through its transform, and a negative record number is a miss · accepted
+
+**Date.** 2026-12-10. Decided by the user from step 016's corpus case `RELPOS`, before its sub-step 3.
+
+**Context.** Two answers of the reference, witnessed in `RELPOS.relate.dump.txt`.
+
+- **An `ASCEND`/`DESCEND` tag.** For a tag whose expression is `ASCEND()` or `DESCEND()` of a string,
+  `expr4keyConvertIndexStr` copies the parent's value into the seek key unchanged
+  (`hasAscendOrDescend`, E4EXPR.C:674), while the tag's keys are complemented. A relation through a
+  `DESCEND(CH_TEXT)` tag therefore finds nothing on any parent record (rows r15). ADR-64 already seeks
+  such a tag through its transform.
+- **A negative record number.** For a relation by record number whose parent expression gives one,
+  `d4go` raises `e4parm` (−930) (rows r16.p5, r17.p5). Zero, and a number past the end, are an
+  ordinary miss.
+
+**Decision.**
+
+- **The parent's value goes through the tag's transform**, as the tag's own keys did and as `Seek`
+  does (ADR-64), so a relation through such a tag finds its record.
+- **A negative record number is a miss like zero**, handled by the child's missing-record action.
+
+**Why.** A relation that can never find anything is not a behaviour anyone depends on. A negative
+number in a parent's field is data, not a caller's mistake, and the caller cannot avoid it; zero
+already shows what such a value means to a relation.
+
+**Consequence.** Rows r15 and r16.p5/r17.p5 are divergence tests. `README.md`'s "Differences from
+CodeBase" says so.
+
+**Rejected — CodeBase's raw copy, refusing such a tag, and raising on a negative number:** see above.
+
+---
+
+## ADR-95 — A parent shorter than an `ASCEND`/`DESCEND` tag's field is a prefix there, as it is through a plain tag · accepted
+
+**Date.** 2026-12-10. Decided by the user at step 016's close.
+
+**Context.** Through a plain tag, a parent expression shorter than the child's key is sought over its
+own length, so it matches as a prefix: a three-character `bet` finds `beta` (`RELPOS` r5, the
+reference's answer). ADR-94 seeks a tag over `ASCEND()`/`DESCEND()` of a string through its transform.
+As first built, that transform padded a short parent to the field's width before converting it, so the
+same `bet` through a `DESCEND()` tag found nothing (`RELPOS` r27). A realistic case: a child kept in
+reverse order by `DESCEND(CUSTNAME)` for a Z-to-A listing, related from a parent field that holds a
+shorter code or the first letters of the name. The reference cannot answer, since it never finds
+anything through such a tag (ADR-94).
+
+**Decision.** A parent value goes through the tag's transform over its own length, unpadded, so a short
+parent is a prefix through an `ASCEND`/`DESCEND` tag exactly as it is through a plain one. A parent as
+wide as the field keys as before.
+
+**Why.** The same relation should find the same records whichever order the child's tag keeps them in.
+The user asked that such a relation find its records.
+
+**Consequence.** Through a `DESCEND()` tag, the first record of a prefix is the first in *that* tag's
+order: `bet` finds `betamax` before `beta`. Rows r27 are a divergence test, like r15.
+
+**Rejected — padding the parent to the field's width:** it finds nothing for a short parent, where a
+plain tag finds a prefix.
+
+---
+
+## ADR-96 — A relation by record number takes a number: an integer is its record number, and text is refused · accepted
+
+**Date.** 2026-12-10. Decided by the user from a Visual FoxPro probe (`test-files-generator/vfp/vfprelno.prg`,
+`net/corpus/vfp/VFPRELNO.vfp.dump.txt`) at step 016's close.
+
+**Context.** A relation without a tag goes to the record number its parent expression gives. CodeBase
+reads that number with `expr4double` (E4EXPR.C:147-180):
+- a numeric field's text and a character value through `c4atod`, whose body is not in the source
+  drop, so what `12abc` gives is unknown;
+- a date as its Julian day;
+- **an integer, a currency, a logical and a datetime as 0**, so a relation over an `I` field never
+  finds a record (`RELPOS` r18).
+
+Visual FoxPro, asked the same:
+- refuses a character expression into a table with no index when the relation is set (error 26,
+  "Table has no index order set");
+- goes to the record an integer names, as it does for a numeric field;
+- treats 0, −1 and a number past the end as end of file;
+- has `VAL()` read the leading number of text, so `VAL("12abc")` is 12.
+
+**Decision.**
+
+- **The expression must be a number.** `AddChild` without a tag refuses a parent expression whose
+  result is not a number — character, date, logical, datetime, wide text — with `ErrorCode.Relate`,
+  as Visual FoxPro refuses it. A caller who means the number in a text field writes `VAL(field)`,
+  which reads its leading number as Visual FoxPro's does.
+- **Every numeric type gives its value:** numeric text, a computed number, an integer, a currency, a
+  float. Cut toward zero; out of range is a miss (ADR-94).
+
+**Why.** A relation by record number over an integer field that never finds a record is not a
+behaviour anyone wants. Guessing a number out of text, by rules nobody can see, is worse than refusing
+it the way Visual FoxPro does.
+
+**Consequence.** These are divergences from CodeBase:
+- `RELPOS` r18 (an integer, which CodeBase never finds), r19 and `RELTREE` c21 (a character
+  expression without a tag, which CodeBase accepts).
+
+`README.md`'s "Differences from CodeBase" says so.
+
+**Rejected:**
+- **CodeBase's reading:** see above.
+- **Reading text as `VAL` does:** a silent guess where Visual FoxPro refuses.

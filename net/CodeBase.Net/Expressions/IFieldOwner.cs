@@ -17,4 +17,16 @@ internal interface IFieldOwner
     /// Gets the name the table answers to in an expression, for messages.
     /// </summary>
     string Alias { get; }
+
+    /// <summary>
+    /// Gets what a field of this table is read from now: its current record, its null flags and its memo file.
+    /// </summary>
+    /// <returns>The table's reading context, as it stands at the call.</returns>
+    /// <value>
+    /// Taken under the table's claim, so a use of the table on another thread at the same moment is
+    /// caught as any other is (ADR-41). It is asked for at every read, because a table moves between
+    /// two evaluations of the same expression and the reference reads the buffer as it stands
+    /// (e4functi.c:597-620).
+    /// </value>
+    EvaluationContext ReadingContext();
 }

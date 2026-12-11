@@ -1,4 +1,6 @@
+using System.Text;
 using AwesomeAssertions;
+using CodeBase.Net.Expressions;
 using CodeBase.Net.TestUtils;
 using Xunit;
 
@@ -63,6 +65,42 @@ public sealed class ForeignFieldPathTests
         child.Alias = "C1";
 
         child.Query("RTCHILD->CH_TEXT = \"alpha\"").Count.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Through real tables: a field of another table is read where that table stands at each
+    /// evaluation, and blank once it is past its end.
+    /// </summary>
+    [Fact]
+    public void AnotherTablesFieldIsReadWhereThatTableStands()
+    {
+        using var engine = new CodeBaseEngine();
+        Table parent = engine.OpenTable(Corpus.PathOf("PPARENT.DBF"));
+        Table third = engine.OpenTable(Corpus.PathOf("PTHIRD.DBF"));
+        var evaluator = new ExpressionEvaluator(parent.CompileExpression("PTHIRD->T_TEXT"));
+        parent.Go(1);
+
+        third.Go(2);
+        Encoding.ASCII.GetString(evaluator.Evaluate(parent.EvaluationContext()).Bytes).Should().Be("delta   ");
+
+        third.Go(3);
+        Encoding.ASCII.GetString(evaluator.Evaluate(parent.EvaluationContext()).Bytes).Should().Be("beta    ");
+
+        third.Bottom();
+        third.Skip(1);
+        Encoding.ASCII.GetString(evaluator.Evaluate(parent.EvaluationContext()).Bytes).Should().Be("        ");
+    }
+
+    [Fact]
+    public void ReadingAClosedTablesFieldIsRefused()
+    {
+        using var engine = new CodeBaseEngine();
+        Table parent = engine.OpenTable(Corpus.PathOf("PPARENT.DBF"));
+        Table third = engine.OpenTable(Corpus.PathOf("PTHIRD.DBF"));
+        var evaluator = new ExpressionEvaluator(parent.CompileExpression("PTHIRD->T_TEXT"));
+        third.Dispose();
+
+        evaluator.Invoking(e => e.Evaluate(parent.EvaluationContext())).Should().Throw<ObjectDisposedException>();
     }
 
     [Fact]

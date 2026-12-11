@@ -23,7 +23,7 @@ public sealed class RelationTreeGoldenTests
 
     /// <summary>The [create] rows built on a fresh relation each, under its root.</summary>
     public static TheoryData<string> CreateRows() =>
-        [.. Dump.Value.Section("create").Where(l => l["parent"] == "root" && l.Id is not ("c23.base" or "c25")).Select(l => l.Id)];
+        [.. Dump.Value.Section("create").Where(l => l["parent"] == "root" && l.Id is not ("c23.base" or "c25" or "c21")).Select(l => l.Id)];
 
     /// <summary>The nodes [matchlen] exercises, each by the [create] row that built it.</summary>
     public static TheoryData<string> MatchLengthNodes() =>
@@ -35,7 +35,7 @@ public sealed class RelationTreeGoldenTests
         MatchLengthNodes().Should().HaveCount(9);
         Dump.Value.Section("defaults").Should().HaveCount(7);
         Dump.Value.Section("create").Should().HaveCount(30);
-        CreateRows().Should().HaveCount(26, "c23.base, c23, c24 and c25 build one tree together");
+        CreateRows().Should().HaveCount(25, "c23.base, c23, c24 and c25 build one tree together, and c21 diverges by ADR-96");
         Dump.Value.Section("alias").Should().HaveCount(8);
         Dump.Value.Section("tagexpr").Should().HaveCount(2);
         Dump.Value.Section("query").Should().HaveCount(2);
@@ -74,6 +74,21 @@ public sealed class RelationTreeGoldenTests
         added.MatchLength.Should().Be(row.Number("matchLen"), $"{row.Id}: the longest match the reference worked out");
         added.Type.Should().Be(TypeOf(row.Number("type")));
         added.MissingRecord.Should().Be(ActionOf(row.Number("action")));
+    }
+
+    /// <summary>
+    /// Divergence by decision (ADR-96): a relation by record number needs a numeric parent expression,
+    /// as Visual FoxPro's does. CodeBase accepts a character one (c21); here it is refused.
+    /// </summary>
+    [Fact]
+    public void ACharacterExpressionWithoutATagIsRefusedWhereTheReferenceAcceptedIt()
+    {
+        RelateDumpLine row = Dump.Value.Section("create").Single(l => l.Id == "c21");
+        row.Accepted.Should().BeTrue("the reference accepted it");
+        using var tables = new Tables();
+
+        new Relation(tables.Parent).Invoking(r => r.AddChild(tables.Child, row.Expression, null))
+            .Should().Throw<CodeBaseException>().Which.Code.Should().Be(ErrorCode.Relate);
     }
 
     /// <summary>

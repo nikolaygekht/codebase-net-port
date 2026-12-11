@@ -153,6 +153,8 @@ public sealed class SubtreeMatchTests
     private sealed class Owner(string alias) : IFieldOwner
     {
         public string Alias => alias;
+
+        public EvaluationContext ReadingContext() => throw new NotSupportedException("Matching reads no record.");
     }
 
     private sealed class Fields(IFieldOwner? foreign = null) : IFieldMetadata

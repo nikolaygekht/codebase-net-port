@@ -1241,6 +1241,104 @@ public sealed class Table : IDisposable
     };
 
     /// <summary>
+    /// Seeks one of this table's tags for a relation, selecting that tag, and moves to what it finds.
+    /// </summary>
+    /// <param name="tag">The relation's tag on this table.</param>
+    /// <param name="search">The key built from the parent's value.</param>
+    /// <param name="approximate">Whether landing after the key, or past the last, counts as found.</param>
+    /// <returns>True where the table moved; false on a miss, which leaves the record where it was.</returns>
+    /// <value>
+    /// [c]relate4lookupTag[/c] with [c]relate4tagSeek[/c] (r4relate.c:2680-2858). The tag is
+    /// selected whatever happens (r4relate.c:2942, ADR-91), and no search is left running for
+    /// [c]SeekNext[/c] to continue. Approximate past the last key is the end of the table and not a
+    /// miss. An exact miss does not move the record.
+    /// </value>
+    internal bool SeekForRelation(Tag tag, KeySearch search, bool approximate)
+    {
+        using Hold hold = Enter();
+        selected?.ForgetSearch();
+        TableTagCursor cursor = CursorFor(tag);
+        selected = cursor;
+
+        SeekOutcome outcome = cursor.SeekAtOrAfter(search, RecordCount, out int found);
+        cursor.ForgetSearch();
+
+        if (outcome == SeekOutcome.Found || (approximate && outcome == SeekOutcome.After))
+        {
+            Fetch(found);
+            return true;
+        }
+
+        if (approximate)
+        {
+            MovePastEnd();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Goes to a record number for a relation without a tag, selecting no tag.
+    /// </summary>
+    /// <param name="recordNumber">The record number the parent's value names.</param>
+    /// <returns>True where there is such a record; false otherwise, which leaves a blank record and no position.</returns>
+    /// <value>
+    /// [c]d4go[/c] with its error off, as [c]relate4lookupRecno[/c] calls it (r4relate.c:2412-2460): a
+    /// number outside the table blanks the record and leaves no position. A negative number is such a
+    /// number, where the reference raises (ADR-94).
+    /// </value>
+    internal bool GoForRelation(long recordNumber)
+    {
+        using Hold hold = Enter();
+        selected?.ForgetSearch();
+        selected = null;
+
+        if (recordNumber >= 1 && recordNumber <= RecordCount)
+        {
+            Fetch((int)recordNumber);
+            return true;
+        }
+
+        record.Blank(blankRecord);
+        position.Invalidate();
+        return false;
+    }
+
+    /// <summary>
+    /// Puts the table past its last record with a blank record, as a relation leaves a child it found nothing for.
+    /// </summary>
+    internal void MovePastEndForRelation()
+    {
+        using Hold hold = Enter();
+        MovePastEnd();
+    }
+
+    /// <summary>
+    /// Gets the converter that turns values into keys of one of this table's tags.
+    /// </summary>
+    /// <param name="tag">One of this table's tags.</param>
+    /// <returns>The tag's converter.</returns>
+    /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
+    /// <exception cref="CodeBaseException">The tag is not this table's, or its expression cannot be compiled.</exception>
+    internal SeekConverter ConverterFor(Tag tag)
+    {
+        using Hold hold = Enter();
+        return CursorFor(tag).Converter;
+    }
+
+    /// <summary>
+    /// Gathers what reading one of this table's fields needs, for an expression compiled over another table.
+    /// </summary>
+    /// <returns>The context.</returns>
+    /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
+    internal EvaluationContext ClaimedEvaluationContext()
+    {
+        using Hold hold = Enter();
+        return EvaluationContext();
+    }
+
+    /// <summary>
     /// Opens a probe over one of the table's tags, for the optimizer to seek with.
     /// </summary>
     /// <param name="tag">The tag, as the planner projected it.</param>

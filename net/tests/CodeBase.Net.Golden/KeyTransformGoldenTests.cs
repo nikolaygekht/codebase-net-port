@@ -37,6 +37,9 @@ public sealed class KeyTransformGoldenTests
         { "CDXTIME", "CDXTIME.cdx" },
         { "DTMILLI", "DTMILLI.cdx" },
         { "IDXONE", "IDXONE.cdx" },
+        { "PCHILD", "PCHILD.cdx" },
+        { "PGRAND", "PGRAND.cdx" },
+        { "PSIB", "PSIB.cdx" },
         { "RECNOTAG", "RECNOTAG.cdx" },
         { "RTCHILD", "RTCHILD.cdx" },
         { "RTGRAND", "RTGRAND.cdx" },
@@ -113,6 +116,9 @@ public sealed class KeyTransformGoldenTests
         ["CDXTIME"] = 512,
         ["DTMILLI"] = 600,
         ["IDXONE"] = 300,
+        ["PCHILD"] = 8 * 11,
+        ["PGRAND"] = 4,
+        ["PSIB"] = 4,
         ["RECNOTAG"] = 20,
 
         // Four records under nine tags, and two under one (step 015's relation tables).

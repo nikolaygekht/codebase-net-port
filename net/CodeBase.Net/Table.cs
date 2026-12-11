@@ -5,6 +5,7 @@ using CodeBase.Net.Expressions;
 using CodeBase.Net.IO;
 using CodeBase.Net.Memo;
 using CodeBase.Net.Queries;
+using CodeBase.Net.Relations;
 
 namespace CodeBase.Net;
 
@@ -50,6 +51,7 @@ public sealed class Table : IDisposable
     private readonly byte[] blankRecord;
     private readonly MemoReader? memoReader;
     private readonly Dictionary<Tag, TableTagCursor> tagCursors = [];
+    private readonly CodeBaseEngine engine;
 
     /// <summary>
     /// The managed thread id of whoever is in the middle of an operation, or zero when idle.
@@ -66,6 +68,7 @@ public sealed class Table : IDisposable
     private WideNarrowing? narrowing;
     private TableTagCursor? selected;
     private bool closed;
+    private string alias;
 
     internal Table(
         string path,
@@ -73,9 +76,13 @@ public sealed class Table : IDisposable
         Encoding? defaultEncoding,
         ExpressionOptions expressionOptions,
         QueryTagScope queryTagScope,
+        CodeBaseEngine engine,
         Action<Table> onClosed)
     {
         Path = path;
+        alias = TableAlias.Default(path);
+        Owner = new TableFieldOwner(this);
+        this.engine = engine;
         ExpressionOptions = expressionOptions;
         QueryTagScope = queryTagScope;
         this.opened = opened;
@@ -105,6 +112,75 @@ public sealed class Table : IDisposable
     /// Gets the path the table was opened from.
     /// </summary>
     public string Path { get; }
+
+    /// <summary>
+    /// Gets or sets the name the table answers to when an expression qualifies a field with it.
+    /// </summary>
+    /// <value>
+    /// By default the name the table was opened by, without its folder or extension, with blanks
+    /// turned into underscores and cut at 32 characters, as CodeBase names it. Two handles of one file
+    /// therefore start with the same name; renaming one of them is how an expression tells them apart,
+    /// in a self-join for instance.
+    ///
+    /// A new name must be 1 to 32 letters, digits and underscores, since no expression could name
+    /// anything else, and no other table open in the same engine may have it already, in any case.
+    /// CodeBase checks neither. A table's own name always means that table in an expression compiled
+    /// over it, whatever else is open (ADR-92).
+    /// </value>
+    /// <exception cref="ArgumentException">
+    /// The name is not 1 to 32 letters, digits and underscores, or another open table of the same engine has it.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
+    public string Alias
+    {
+        get => Volatile.Read(ref alias);
+        set
+        {
+            using Hold hold = Enter();
+            TableAlias.Check(value);
+            engine.Rename(this, value);
+        }
+    }
+
+    /// <summary>
+    /// Gets what identifies this table as the owner of a field another table's expression names.
+    /// </summary>
+    internal IFieldOwner Owner { get; }
+
+    /// <summary>
+    /// Stores a new alias, which the engine has already found free.
+    /// </summary>
+    /// <param name="value">The alias.</param>
+    internal void AssignAlias(string value) => Volatile.Write(ref alias, value);
+
+    /// <summary>
+    /// Gets the engine that opened this table, and whose other open tables its expressions may name.
+    /// </summary>
+    internal CodeBaseEngine Engine => engine;
+
+    /// <summary>
+    /// Refuses a table that has been closed, without doing anything else.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
+    internal void EnsureOpen()
+    {
+        using Hold hold = Enter();
+    }
+
+    /// <summary>
+    /// Describes one of this table's tags as a relation needs it: its compiled expression, its key length, and whether a key can be absent.
+    /// </summary>
+    /// <param name="tag">One of this table's tags.</param>
+    /// <returns>The tag's key shape.</returns>
+    /// <exception cref="ObjectDisposedException">The table has been closed.</exception>
+    /// <exception cref="CodeBaseException">The tag is not this table's, or its expression cannot be compiled.</exception>
+    internal TagKeyShape DescribeTag(Tag tag)
+    {
+        using Hold hold = Enter();
+        TableTagCursor cursor = CursorFor(tag);
+
+        return new TagKeyShape(cursor.Compiled, tag.KeyLength, cursor.KeyCanBeAbsent);
+    }
 
     /// <summary>
     /// Gets the version byte, exactly as the file stores it.
@@ -1053,31 +1129,99 @@ public sealed class Table : IDisposable
     }
 
     /// <summary>
-    /// Compiles a filter expression against the table's fields.
+    /// Compiles a filter for a query over this table alone.
     /// </summary>
     /// <param name="filter">The expression.</param>
     /// <returns>The compiled filter.</returns>
-    /// <exception cref="CodeBaseException">The expression cannot be compiled against this table.</exception>
+    /// <exception cref="CodeBaseException">
+    /// The expression cannot be compiled against this table, or names a field of another table
+    /// ([c]ErrorCode.Relate[/c]).
+    /// </exception>
     /// <value>
-    /// The table's own name is handed to the scanner as an alias a field may be qualified by, because
-    /// that is where the reference reads it (e4parse.c:2357-2417) and without it the qualified form
-    /// never resolves. A filter naming any other alias still fails, which is what refuses a field of
-    /// a table this query does not have.
-    ///
-    /// Its string literals are the caller's text, so they are encoded as the table's text is read —
-    /// the encoding [c]Seek[/c] uses for a value, too. A filter of plain ASCII is the same in every
-    /// code page a table can be marked with, so it does not ask for the encoding at all, and still
-    /// works on a table whose encoding is unavailable.
+    /// Compiled as any expression over this table is, so a field may be qualified by the table's own
+    /// name. A field of another open table resolves too, and is then refused: a query over one table
+    /// has no relation to position the other, as the reference refuses a query naming a table outside
+    /// its relation (-710, r4relate.c:4024-4052, ADR-89).
     /// </value>
     internal CompiledExpression CompileFilter(string filter)
     {
-        string alias = System.IO.Path.GetFileNameWithoutExtension(Path);
-        Encoding literals = filter.Any(c => c > (char)0x7F) ? TextEncoding : Encoding.Latin1;
+        CompiledExpression compiled = CompileExpression(filter);
+
+        foreach (ExpressionNode node in compiled.Nodes)
+        {
+            if (node.Field?.Foreign is IFieldOwner other)
+            {
+                throw new CodeBaseException(
+                    ErrorCode.Relate,
+                    $"The filter '{filter}' names a field of '{other.Alias}', a table outside this query, which reads only its own table.");
+            }
+        }
+
+        return compiled;
+    }
+
+    /// <summary>
+    /// Compiles an expression over this table, in which a field may also be named through another open table's alias.
+    /// </summary>
+    /// <param name="text">The expression.</param>
+    /// <returns>The compiled expression; a field of another table carries that table as its owner.</returns>
+    /// <exception cref="CodeBaseException">
+    /// The expression cannot be compiled, or names an alias two other open tables share.
+    /// </exception>
+    /// <value>
+    /// What the reference parses a filter, a relation's parent expression and a relation's query with:
+    /// no tag context, every open table reachable by its alias (r4relate.c:1334, e4parse.c:2357-2380).
+    /// Nothing here evaluates another table's field; a caller that may not have one refuses it.
+    ///
+    /// Its string literals are the caller's text, so they are encoded as the table's text is read, the
+    /// encoding a sought value uses too. Plain ASCII is the same in every code page a table can be
+    /// marked with, so it does not ask for the encoding, and still works on a table whose encoding is
+    /// unavailable.
+    /// </value>
+    internal CompiledExpression CompileExpression(string text)
+    {
+        using Hold hold = Enter();
+        Encoding literals = text.Any(c => c > (char)0x7F) ? TextEncoding : Encoding.Latin1;
+        OpenTablesFieldMetadata names = NamesAmongOpenTables(inTag: false);
 
         return TypeResolver.Resolve(
-            ExpressionParser.Parse(filter, new TableFieldMetadata([.. Fields], alias, LongFieldNames), [alias], encoding: literals),
+            ExpressionParser.Parse(text, names, names.Aliases, encoding: literals),
             options: ExpressionOptions);
     }
+
+    /// <summary>
+    /// Refuses a tag expression that names another open table, as the reference refuses one with -510.
+    /// </summary>
+    /// <param name="expression">The tag's expression.</param>
+    /// <exception cref="CodeBaseException">
+    /// The expression names another open table ([c]ErrorCode.TagExpression[/c]), or cannot be parsed.
+    /// </exception>
+    /// <value>
+    /// The reference parses a tag's expression with every open table in reach and refuses one that
+    /// names another (e4parse.c:2383-2387). The paths that compile a tag here see this table alone,
+    /// and would refuse such a name as an unknown field instead; so a tag is checked once against the
+    /// open tables before its first use. No file the reference writes can hold such a tag, because it
+    /// refuses to write one, so this decides only which refusal a foreign file meets.
+    /// </value>
+    internal void CheckTagExpression(string expression)
+    {
+        OpenTablesFieldMetadata names = NamesAmongOpenTables(inTag: true);
+        ExpressionParser.Parse(expression.Trim(), names, names.Aliases);
+    }
+
+    /// <summary>
+    /// Builds what this table's expressions resolve their names against: its own fields, and every other table its engine has open.
+    /// </summary>
+    private OpenTablesFieldMetadata NamesAmongOpenTables(bool inTag) =>
+        new(
+            [.. Fields],
+            Alias,
+            System.IO.Path.GetFileNameWithoutExtension(Path),
+            LongFieldNames,
+            [.. engine.OpenTables
+                .Where(t => !ReferenceEquals(t, this))
+                .Select(t => new OpenTableFields(t.Owner, t.Alias, [.. t.Fields], t.LongFieldNames))],
+            inTag);
 
     /// <summary>
     /// Gathers what evaluating an expression over the current record needs.
@@ -1132,6 +1276,8 @@ public sealed class Table : IDisposable
 
         if (!tagCursors.TryGetValue(tag, out TableTagCursor? cursor))
         {
+            CheckTagExpression(tag.Expression);
+
             // Constructing it is what asks for the pad byte, so a tag whose expression cannot be typed
             // fails here — at the first attempt to use it, and not when the table was opened.
             cursor = new TableTagCursor(

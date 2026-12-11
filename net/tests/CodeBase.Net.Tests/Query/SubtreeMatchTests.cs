@@ -106,7 +106,56 @@ public sealed class SubtreeMatchTests
     public void ATagLongerThanTheSubexpressionIsRefusedAndDoesNotOverrun() =>
         MatchesLeftOperandOf("NAME = \"X\"", "UPPER(NAME) + CITY").Should().BeFalse();
 
-    private sealed class Fields : IFieldMetadata
+    /// <summary>
+    /// A field of another table is another field, even when it has the same name, type, width and
+    /// offset as one of this table's. Otherwise a tag over this table's field would answer a term over
+    /// the other table's, from an index that never looked at it (r4log.c:176-190, ADR-89).
+    /// </summary>
+    [Fact]
+    public void AFieldOfAnotherTableDoesNotMatchATagOverTheSameShapedFieldOfThisOne()
+    {
+        var other = new Owner("OTHER");
+        CompiledExpression filter = CompileOver(new Fields(foreign: other), "OTHER->NAME = \"X\"");
+
+        SubtreeMatch.Matches(filter, 0, Compile("NAME")).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// And the owner is the table handle, not its shape: two handles whose fields are identical in
+    /// every respect, a self-join's two sides, are two tables.
+    /// </summary>
+    [Fact]
+    public void FieldsOfTwoDifferentForeignTablesDoNotMatchEachOther()
+    {
+        CompiledExpression filter = CompileOver(new Fields(foreign: new Owner("OTHER")), "OTHER->NAME = \"X\"");
+        CompiledExpression key = CompileOver(new Fields(foreign: new Owner("OTHER")), "OTHER->NAME");
+
+        SubtreeMatch.Matches(filter, 0, key).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The converse, which keeps the owner check from refusing everything: a field of one foreign table
+    /// is still the same field as itself.
+    /// </summary>
+    [Fact]
+    public void AFieldOfOneForeignTableMatchesTheSameFieldOfThatTable()
+    {
+        var other = new Owner("OTHER");
+        CompiledExpression filter = CompileOver(new Fields(foreign: other), "OTHER->NAME = \"X\"");
+        CompiledExpression key = CompileOver(new Fields(foreign: other), "OTHER->NAME");
+
+        SubtreeMatch.Matches(filter, 0, key).Should().BeTrue();
+    }
+
+    private static CompiledExpression CompileOver(Fields fields, string text) =>
+        TypeResolver.Resolve(ExpressionParser.Parse(text, fields, ["OTHER"]));
+
+    private sealed class Owner(string alias) : IFieldOwner
+    {
+        public string Alias => alias;
+    }
+
+    private sealed class Fields(IFieldOwner? foreign = null) : IFieldMetadata
     {
         // SALARY and BONUS are deliberately identical in every respect but name and offset: they are
         // the pair that tells the field-identity rule from the row tolerance.
@@ -125,7 +174,7 @@ public sealed class SubtreeMatchTests
             for (int index = 0; index < All.Length; index++)
             {
                 if (string.Equals(All[index].Name, name, StringComparison.OrdinalIgnoreCase))
-                    return new FieldReference(index + 1, All[index]);
+                    return new FieldReference(index + 1, All[index], alias is null ? null : foreign);
             }
 
             return null;

@@ -38,6 +38,8 @@ public sealed class KeyTransformGoldenTests
         { "DTMILLI", "DTMILLI.cdx" },
         { "IDXONE", "IDXONE.cdx" },
         { "RECNOTAG", "RECNOTAG.cdx" },
+        { "RTCHILD", "RTCHILD.cdx" },
+        { "RTGRAND", "RTGRAND.cdx" },
         { "WGEN", "WGEN.cdx" },
         { "WSTR", "WSTR.cdx" },
     };
@@ -112,6 +114,10 @@ public sealed class KeyTransformGoldenTests
         ["DTMILLI"] = 600,
         ["IDXONE"] = 300,
         ["RECNOTAG"] = 20,
+
+        // Four records under nine tags, and two under one (step 015's relation tables).
+        ["RTCHILD"] = 4 * 9,
+        ["RTGRAND"] = 2,
         ["WGEN"] = 279 * 5,
         ["WSTR"] = 104,
     };

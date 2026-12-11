@@ -24,6 +24,9 @@ is [`KEY-COLLATION.md`](KEY-COLLATION.md); error-code values and `CODE4` default
 **Verification status** is in §13: which sections were re-read line by line against the source after
 they were first written, and which were not.
 
+**Vocabulary.** This document uses CodeBase's *master* and *slave*. The library's public API says
+*parent* and *child*, as Visual FoxPro's `SET RELATION` does (ADR-92); the two name the same thing.
+
 ---
 
 ## 1. The model
@@ -378,15 +381,21 @@ relation's (`getData4fromName`, e4parse.c:2252-2272, 2357-2380; `tran4dataName`,
   regard to case (u4name.c:1229-1242); two handles with one alias give the first opened (C4CODE.C:2741;
   the `E4MISC` build raises instead, C4CODE.C:2733-2738);
 - a table's alias is the name it was opened by, without path or extension, case as given, blanks
-  replaced by `_` (D4OPEN.C:785-787, u4name.c:1013-1080, d4data.c:127-142);
+  replaced by `_` (D4OPEN.C:785-787, u4name.c:1013-1080, d4data.c:127-142), at most 32 characters
+  (`alias[LEN4DATA_ALIAS+1]`, d4data.h:3461, d4defs.h:1694); a name looked up is cut to 32 as well
+  (`getData4fromName`, e4parse.c:2257-2258);
+- the long-field-name rule is checked against the table the alias names, not the parsing table
+  (`basePtr`, e4parse.c:2404-2417);
 - an unknown dotted alias falls back to a field of the current table, so `.NOT.`/`.AND.` survive and
   `K_TEXT.K_CITY` ends as −480; an unknown `->` alias raises −420 and then −210 when the alias is looked
   up as a field (e4parse.c:2267, d4field.c:111-112; corpus `CDXEXPR.expr.dump.txt`: −210);
 - **in a tag expression another open table is −510** (`e4tagExpr`, e4parse.c:2383-2387), a self-reference
   allowed; a filter, a master expression, a relation query and an untagged sort parse with no tag
   context and may name any open table (r4relate.c:1334, 5132, 6036);
-- `DELETED()` and `RECNO()` always mean the parsing table, whatever alias precedes them
-  (e4parse.c:513-520, 736-761); `B->RECNO` is a field named `RECNO`.
+- `DELETED()` and `RECNO()` always mean the parsing table (e4parse.c:513-520, 736-761), and they take
+  no alias: after `B->` the scanner reads a field name, so `B->RECNO()` looks for a field `RECNO` in
+  `B` and fails with −210 (corpus `RELTREE.relate.dump.txt`, row a6), and `B->RECNO` is a field
+  named `RECNO`.
 
 A field node of another table holds that table's `FIELD4` and the address of its record pointer
 (e4parse.c:2465-2485); the loaders read the buffer as it stands at evaluation time, no record re-read
@@ -530,8 +539,9 @@ Facts that bear on design, not decisions.
 - **Backward movement needs no permission in the port** (ADR-90): no `relate4skipEnable`, no E84417,
   for a single-table query and a relation alike. The reference refuses a backward skip without it
   (§5.4, §9.3).
-- **Field identity must include the table.** The port's `SubtreeMatch.SameField` does not (ADR-89);
-  §7.5 is the reference's rule.
+- **Field identity must include the table.** §7.5 is the reference's rule. The port's
+  `SubtreeMatch.SameField` has included it since step 015 (ADR-89): it compares a field's owning handle
+  by reference, so a second handle on the same file is another table.
 - **The slave's selected tag changes** under the reference (§3.5), and the port reproduces it
   (ADR-91): Visual FoxPro's relation drives the child through its controlling index too.
 - **Out of scope, proposed:** `relate4retain`, `relate4skipMaster`, `relate4sortSeek` (they depend on
@@ -554,6 +564,11 @@ writing:** §2.2 (`relate4createSlave`, and `tfile4type`/`expr4type`), §2.4 (`r
 (`relate4lookupError`, `f4flagIsSetFlip`), §4.1 (`relate4readRest`, `d4recCountGreater`), §5.3's
 backward-skip switch and its `r4bof` conversion, §5.4's E84417, §6.1's `relate4nextRecordInScan`, §7.1
 (`relate4verifyExpression`), §9.3's temporary file and E84417.
+**Re-read 2026-12-10, before step 015's design:** §2.1 (`relate4initRelate`), §2.3 (`relate4type`,
+`relate4errorAction`), §2.4 again, the parser and alias citations of §7.2 (`expr4parseField`,
+`getData4fromName`, `tran4dataName`, `u4namePiece`, `d4aliasFix`), and r4log.c:176-190 for §7.5's
+owner check. §7.2 gained the 32-character alias and the long-name rule's table, and its claim that
+`RECNO()` after an alias means the parsing table was corrected by the corpus: it is −210.
 **Not yet re-read:** §5.2's level descent, §6.1's `relate4nextScanRecord` and `relate4nextRelationList`,
-§6.3, §7.3, §8, §9.2, and the parser citations of §7.2 (read for step 014, not re-read here). Each step
+§6.3, §7.3, §8, §9.2. Each step
 that builds on one of these re-reads it before its design, and the corpus case it adds is the witness.

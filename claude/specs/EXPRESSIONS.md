@@ -136,6 +136,14 @@ Runtime buffer sizes assigned by massage: doubles/dates/dateTime/currency-as-dou
 
 ## 3. Lexical grammar
 
+**Scanning and parsing are one pass.** There is no token stream: `expr4parseValue` scans a name and
+resolves it on the spot, as a function (`expr4parseFunction`) or a field (`expr4parseField`), before
+anything after it is scanned (e4parse.c:2491-2514, 2350-2489). So the first failure in the text is the
+one reported. `NOSUCH.P_TEXT` fails on the unknown field (−210), not on the dot after it, and
+`B->RECNO()` fails on the field `RECNO` that `B` lacks (−210), not on the bracket. A port that scans
+first must hold a scanning failure back until the parse reaches that point. Witnessed by
+`RELTREE.relate.dump.txt`, rows a5 and a6.
+
 `expr4parseValue` dispatches on the first non-blank character (e4parse.c:2518-2574). **What counts as
 blank is not one rule but three**, because `s4scanRange(scan, startChar, endChar)` skips the
 inclusive character range it is handed (e4parse.c:2671-2679) and the three call sites hand it three

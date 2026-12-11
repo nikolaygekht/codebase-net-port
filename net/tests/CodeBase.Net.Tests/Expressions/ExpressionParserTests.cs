@@ -334,6 +334,22 @@ public sealed class ExpressionParserTests
         act.Should().Throw<CodeBaseException>().Which.Code.Should().Be(ErrorCode.UnrecognizedValue);
     }
 
+    /// <summary>
+    /// The reference scans and parses in one pass, so a name is looked up before what follows it is
+    /// scanned. An unknown name therefore fails as an unknown field even where the text after it could
+    /// never be scanned, and a known one gets as far as that text.
+    /// </summary>
+    [Theory]
+    [InlineData("NOSUCH.K_TEXT", ErrorCode.FieldName)]
+    [InlineData("NOSUCH(", ErrorCode.UnrecognizedFunction)]
+    [InlineData("K_TEXT.K_NUM", ErrorCode.UnrecognizedOperator)]
+    public void AFailureEarlierInTheTextWinsOverOneTheScannerMeetsLater(string expression, ErrorCode code)
+    {
+        Action act = () => Parse(expression);
+
+        act.Should().Throw<CodeBaseException>().Which.Code.Should().Be(code);
+    }
+
     private static ParsedExpression Parse(string expression) => ExpressionParser.Parse(expression, Fields);
 
     /// <summary>

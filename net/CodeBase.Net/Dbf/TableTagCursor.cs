@@ -87,6 +87,9 @@ internal sealed class TableTagCursor
     /// </value>
     public KeyKind KeyKind => Converter.Kind;
 
+    /// <summary>Gets a value indicating whether the tag's keys carry the leading null marker.</summary>
+    public bool KeyCanBeAbsent => Converter.HasNullIndicator;
+
 
     /// <summary>Gets a value indicating whether a search is running that Next can continue.</summary>
     public bool HasSearch => searching;

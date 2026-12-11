@@ -44,6 +44,7 @@ turns out to be untested, add a generator case and regenerate.
 | `DTMILLI.DBF` + `.cdx` | `0x30` | **CodeBase's `'7'` datetime with milliseconds**, which VFP never writes. 300 moments: seconds by a stride of 7919 across the day, so both flagged and unflagged seconds of `flags4dateTime` are reached, with milliseconds 0, 1, 123, 250, 499, 500, 501, 876, 998, 999; the day's edges; a repeated moment; one blank record. Tags `M_ASC` and `M_DESC` over the field by `i4create`. Its keys are `t4dateTimeToFoxMilli`'s. ADR-75. |
 | `WSTR.DBF` + `.cdx` | `0x30` | **CodeBase's `'W'` and `'O'` UTF-16 fields**, code page `0xC9` (cp1251). 26 records: ASCII, Cyrillic, a value of exactly the width and one cut at it, an empty and a never-assigned one (U+2000 tails), code points Windows best-fits and .NET does not, ones cp1251 holds, one with no near character, a surrogate pair, an embedded U+2000, a repeat. Tags `W_ASC`, `W_DESC` over `K_W`, `O_ASC` over `K_O`, `S_ASC` over `STR(K_W)`, by `i4create`. Beside the usual dumps, `WSTR.expr.dump.txt` (the field expressions and `STR` forms, their values, three refusals) and six filters over `STR(K_W)`. **Generated on a host whose ANSI code page is 1251**, because the reference narrows `STR` by it; the case refuses to run elsewhere. ADR-76, ADR-77. |
 | `CBCP1250.DBF`, `CBCP1252.DBF`, `CBCP850.DBF`, each + `.cdx` | `0x30` | **CodeBase's `CBnnnnn` collations** (case `CBCOLL`), one table per code page — cp1250 (`0xC8`), cp1252 (`0x03`), cp850 (`0x02`) — each with one `C(12)` field holding every byte 1–255 alone and then words in the page's letters, under a machine tag `C_MACH` and the CodeBase collations: `C_HR` `CB00005` and `C_HRU` `CB00006` (Croatian, simple); `C_ES` `CB00009`/`CB00010` (Spanish, simple); `C_AVAYA` `CB00008`; `C_G437` `CB00003`, `C_G850` `CB00007` and `C_G1252` `CB00002` (GENERAL by name on a table of another code page). Simple keys are the field's width, the others twice it. 269, 267 and 262 records. ADR-84. |
+| `RTPARENT.DBF`, `RTCHILD.DBF` + `.cdx`, `RTGRAND.DBF` + `.cdx` | `0x30` | **The relation tree** (case `RELTREE`, step 015). `RTPARENT` holds one field per length and type a parent expression needs, `P_NTEXT` nullable. `RTCHILD` (cp1252) holds the child tags: `C_TEXT`, `C_NTEXT` over a nullable field, `C_CAND` a candidate tag over that same field, `C_UPPER`, `C_LEFT` over `LEFT(CH_TEXT,4)`, `C_GEN` under GENERAL by `i4tagAdd`, `C_NUM`, `C_INT`, `C_DATE`. `RTGRAND` is one level further down. Beside the usual dumps, `RELTREE.relate.dump.txt` records what the reference's relation calls return; see below. 3, 4 and 2 records. ADR-89, ADR-92. |
 | `WGEN.DBF` + `.cdx` | `0x30` | **Collated Unicode keys** (case `WGEN`), cp1252: `K_W W(20)` and `K_O O(12)`, every code unit U+0001–U+00FF alone and then words — case and accent variants, æ, œ as U+0153 and as U+009C, ß, þ, Cyrillic, CJK, an empty and a blank value, real trailing spaces against the U+2000 tail, a surrogate pair, U+FFFF. Tags `W_MACH` (control), `W_GEN` and `O_GEN` (`GENERAL`), `W_AVAYA` (`CB00008`), `W_G850` (`CB00007`). No descending collated tag: the reference crashes dumping one. 279 records. ADR-85. |
 
 ## Benchmark data — `benchmark/`
@@ -121,7 +122,8 @@ The seven memo and type tables hold **32 records** each; rows 1-3 carry the edge
 minimum/maximum, blank/empty). The index tables hold 32, 600, 32 and 300 respectively — depth needs
 records, and a wide key needs fewer of them. `CMPMEMO` holds 8, one per payload length that matters,
 `QRYGATE` 24, `TAGCTX`, `TAGGEN` and `LONGNAME` 8 each, `RECNOTAG` 10, `DTMILLI` 300, `WSTR` 26,
-`TAGBAD` and `FLAGS30` 4, `CBCP1250`, `CBCP1252`, `CBCP850` 269, 267 and 262, and `WGEN` 279.
+`TAGBAD` and `FLAGS30` 4, `CBCP1250`, `CBCP1252`, `CBCP850` 269, 267 and 262, `WGEN` 279, and
+`RTPARENT`, `RTCHILD`, `RTGRAND` 3, 4 and 2.
 
 ### What `CMPMEMO` pins down
 
@@ -138,7 +140,7 @@ record with no memo shows `block=0 type=0 stored=0`. Only this table has one.
 
 `CMPMEMO.fpt`'s compressed bytes are what zlib 1.3.1 produced; see the generator README.
 
-`CBCP1250`, `CBCP1252`, `CBCP850`, `CDXBASE`, `CDXDEEP`, `CDXCOLL`, `CDXTIME`, `DTMILLI`, `IDXONE`, `LONGNAME`, `QRYGATE`, `RECNOTAG`, `TAGBAD`, `TAGCTX`, `TAGGEN`, `WGEN` and `WSTR` are the tables whose header byte 28 carries the
+`CBCP1250`, `CBCP1252`, `CBCP850`, `CDXBASE`, `CDXDEEP`, `CDXCOLL`, `CDXTIME`, `DTMILLI`, `IDXONE`, `LONGNAME`, `QRYGATE`, `RECNOTAG`, `RTCHILD`, `RTGRAND`, `TAGBAD`, `TAGCTX`, `TAGGEN`, `WGEN` and `WSTR` are the tables whose header byte 28 carries the
 production-index bit (`0x01`), which `i4create` sets when the index file is the table's own
 (`i4create.c:1404-1418`).
 
@@ -244,6 +246,25 @@ requires the same 300 keys and record numbers from each. See ADR-25.
 answered for `TAGBAD.cdx`, `open refused errorCode=-310`: the tag `G_DESC` resolves to keys of 40
 bytes and its header records 20 (E84901, `i4init.c:485-490`). The port refuses the same tag with the
 same code when it is selected; the table and its other tag still serve.
+
+## The relation-tree dump
+
+`RELTREE.relate.dump.txt` records calls and what they returned, not a structure, for the relation
+tree of `specs/RELATIONS.md` §2 and the alias rules of §7.2. It is written by `case-reltree.cpp` with
+`RTPARENT`, `RTCHILD` and `RTGRAND` open. One line per call, as `key=value` tokens after a row id; an
+expression is quoted and escaped as in the table dumps, and a refusal is `result=refused errorCode=N`.
+The error code is reset after every call, so no line inherits another's.
+
+| Section | Each line | Rows |
+|---|---|---|
+| `[create]` | `relate4createSlave(parent, child, expr, tag)`: `result=ok type= action= matchLen=` as read back, or refused. `child=RTCHILD#2` is a second handle on `RTCHILD`'s file, opened with `singleOpen` set to `OPEN4DENY_NONE` | `c1`–`c29`; `c23.base` is the child `c23` hangs under |
+| `[matchlen]` | `relate4matchLen(node, n)` for n in −1, 0, 3, the base, the base + 1, 50 — each call on the node as the previous one left it | the nodes of `c1`, `c4`, `c5`, `c7`, `c9`, `c10`, `c11`, `c17`, `c20`, then `root` |
+| `[defaults]` | the node's `relationType`, `errorAction`, `matchLen` after `c1`'s create, then each `relate4type`/`relate4errorAction` call with the old value it returned | `c1` |
+| `[alias]` | `expr4parse` against `RTPARENT`: type (the reference's type letter as a number), length, and each field with the handle it resolved to | `a1`–`a8`; `a8` with the second `RTCHILD` handle open |
+| `[tagexpr]` | `i4create` on a scratch table, deleted afterwards, with one tag over the expression | `t1`, `t2` |
+| `[query]` | `relate4querySet` on a fresh `relate4init(RTPARENT)` | `q1`, `q2` |
+
+The row ids are the ones `claude/dev/015-relation-tree/PLAN.md` lists with what each covers.
 
 ## The expression dumps
 

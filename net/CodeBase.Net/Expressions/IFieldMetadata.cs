@@ -28,4 +28,15 @@ internal interface IFieldMetadata
     /// the metadata's to say, so every compile path over a table gets it from the table.
     /// </value>
     bool LongFieldNames { get; }
+
+    /// <summary>
+    /// Answers whether the table a qualifier names stores long field names.
+    /// </summary>
+    /// <param name="qualifier">The alias a field name was qualified by.</param>
+    /// <returns>True where a field name after that qualifier may be longer than ten characters.</returns>
+    /// <value>
+    /// The rule belongs to the table the name is looked up in, not to the expression's own table
+    /// (e4parse.c:2404-2417). Over one table the two are the same, which is the default.
+    /// </value>
+    bool LongFieldNamesFor(string qualifier) => LongFieldNames;
 }

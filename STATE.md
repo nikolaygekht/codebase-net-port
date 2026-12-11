@@ -1,6 +1,7 @@
 # Project state
 
-**Updated:** 2026-11-24 · **step 013 is closed, and multi-table relations come into v1** (ADR-89): step 014 (`EXPR-ALIAS`) was abandoned before design, since with the reference's refusals nothing a caller reaches would evaluate another table's field; `RELATE` absorbs it, `specs/RELATIONS.md` is written, and the capability is cut into steps 015-021. All of it is committed, not pushed; step 013 is committed and pushed. Next: step 015, the relation tree and its API.
+**Updated:** 2026-12-10 · **step 015 (`015-relation-tree`) is closed** — the relation tree in the public API (`Relation`, `RelatedTable`, `AddChild`, `Type`, `MissingRecord`, `MatchLength`), expressions naming another open table's field, `Table.Alias` settable (ADR-92), gated by the new case `RELTREE`; 3369 unit (1 skipped) and 1993 golden green. Committed and pushed, together with the RELATE commit before it. Next: step 016, positioning a child from its parent's record. Record: [`claude/dev/015-relation-tree/SUMMARY.md`](claude/dev/015-relation-tree/SUMMARY.md).
+Before it, 2026-11-24: **step 013 is closed, and multi-table relations come into v1** (ADR-89): step 014 (`EXPR-ALIAS`) was abandoned before design, since with the reference's refusals nothing a caller reaches would evaluate another table's field; `RELATE` absorbs it, `specs/RELATIONS.md` is written, and the capability is cut into steps 015-021.
 The last session changed the process, not the library: `ub-mode`'s rules adapted into
 `DEV_APPROACH.md` (ADR-60), and `tools/` fetching Microsoft's `crap4csharp` and `mutate4csharp`,
 run after each sub-step and before a step closes (`DEV_APPROACH.md` §4). Their first run audited
@@ -339,7 +340,11 @@ nothing at all is between the brackets**, and a field name over ten characters i
 
 ---
 
-## 2. This session (2026-11-24), the ones before it, and the four before those
+## 2. This session (2026-12-10), the ones before it, and the four before those
+
+**Step 015 designed and planned.** Before the design, `RELATIONS.md` §2.1, §2.3, §2.4 and §7.2 were re-read against the source (§13 updated; §7.2 gained the 32-character alias and that the long-name rule follows the named table). Three decisions went to the user and are ADR-92: `Table.Alias` can be set, unique on assignment, and a table's own name always resolves to itself — otherwise a self-join could name neither handle's fields and `CDXEXPR->K_NUM` would break with a second handle open; the public API says parent and child; a scan child without a tag is refused when its type is set, where the reference dereferences a null. The design keeps a foreign field's owner as `FieldReference.Foreign`, null meaning the compiling table, so no existing compile path changes and `SubtreeMatch` compares owners by reference. Nothing evaluates a foreign field until 016; the paths that could (`Table.Query`, a tag) refuse it with −710 and −510 in the same sub-step that widens resolution. Six sub-steps, gated by `RELTREE`'s dump. Then sub-step 1: the generator case `RELTREE` (`case-reltree.cpp`) — three tables and `RELTREE.relate.dump.txt`, recording `createSlave`, `matchLen`, the setters, alias parses, −510 and −710. Every line matched the spec's reading but one: `ALIAS->RECNO()` is −210, not the parsing table's `RECNO()`, and §7.2 is corrected. Golden gates that count the corpus by hand were raised; 1944 golden green. Then sub-step 2: a field's owner (`FieldReference.Foreign`, null meaning the compiling table), compared by reference in `SubtreeMatch`; `Table.Alias` settable and unique per engine. Both mutation directions caught. 3302 unit (1 skipped) and 1944 golden green; the unit suite runs on two threads while an unrelated `node` process holds the CPU, and `crap4csharp` is owed for the same reason. Then sub-step 3: a qualified name resolves among the engine's open tables (own alias, then the others' — two sharing one refused — then the own file name); a single-table query naming another table is refused (−710), a tag naming one (−510). And the scanner's failures now wait until the parser reaches them, as in the reference's one-pass scan, which golden rows a5 and a6 demanded (`EXPRESSIONS.md` §3). 3323 unit and 1955 golden green. Then sub-step 4: the public tree — `Relation`, `RelatedTable`, `RelationNode.AddChild` with the reference's refusals (a table once per tree, equal result types) and three of its own (another engine, another table's tag, a closed table); every `[create]` row of the dump agrees. 3338 unit and 1980 golden green. Then sub-step 5: `RelationType`, `MissingRecordAction`, and a child's `Type`, `MissingRecord` and `MatchLength` (§2.4), every `[matchlen]` and `[defaults]` line agreeing; two rows (c28, c29) added to `RELTREE` because the existing ones could not tell the null-marker rules from their absence. 3365 unit and 1993 golden green. Then the close: `mutate4csharp` killed 10 of 12 and 9 of 11 at first, four new tests took both files to every mutant killed; `crap4csharp` ran at half the CPU (the user's process keeps the other half, so the unit suite still runs on two threads) and found nothing of the step at 0% once an unread property was removed; `README.md`'s differences gained the step's three. The review at the close found that a renamed self-join handle's own tags would be refused (−510) and fixed it. Step closed: 3369 unit (1 skipped), 1993 golden.
+
+### Before it (2026-11-24)
 
 **Step 013 closed.** Sub-step 7a-14, the documentation pass: `README.md`'s "Differences from
 CodeBase" gained every kept divergence a caller can meet that it lacked — ADR-43 with 81/82, 53/59
@@ -1190,6 +1195,12 @@ because it planned to measure before `COLLATION` and the reverse happened.
 
 ### `RELATE` — multi-table relations, cut into steps (ADR-89)
 
+**Next is step 016**, positioning one child from its parent's record. Step 015's `SUMMARY.md`, "For the next
+step", names what it needs: evaluating a foreign field from its owner's current record (`IFieldOwner`
+grows record access, under ADR-41's detector), invalidation from the setters, a re-read of
+`RELATIONS.md` §3, §4 and §11.5, and what an approximate seek does with a match length shorter than a
+collated key.
+
 Relations come into v1 and absorb expressions over several tables; step 014 (`EXPR-ALIAS`) was
 abandoned before design, and [`specs/RELATIONS.md`](claude/specs/RELATIONS.md) is written. The cut
 agreed with the user (2026-11-24), each step designed and planned first and gated by a new generator
@@ -1198,7 +1209,7 @@ full-scan equivalence:
 
 | Step | What | Needs |
 |---|---|---|
-| 015 | The tree and its API: `createSlave`, the setters and defaults, match length, the refusals; `ALIAS->FIELD` with the owning table in a field reference, and `SubtreeMatch` comparing it | — |
+| [015](claude/dev/015-relation-tree/) — **done** 2026-12-10 | The tree and its API: `createSlave`, the setters and defaults, match length, the refusals; `ALIAS->FIELD` with the owning table in a field reference, and `SubtreeMatch` comparing it | — |
 | 016 | Positioning one slave from the master's current record: the key in the slave tag's form, exact and approx, by record number, the three actions on a miss (`doOne`/`doAll`) | 015 |
 | 017 | Navigation over a tree without scans: top, bottom, skip, a dropped row, end and beginning blanks | 016 |
 | 018 | A query over several tables: −710, the conjuncts' order, the master-only bitmap | 017 |

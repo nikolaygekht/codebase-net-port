@@ -20,14 +20,14 @@ public sealed class IndexGoldenTests
 {
     /// <summary>Every index file the corpus holds, with the table it belongs to.</summary>
     public static TheoryData<string> AllIndexes() =>
-        ["CBCP1250.cdx", "CBCP1252.cdx", "CBCP850.cdx", "CDXBASE.cdx", "CDXCOLL.cdx", "CDXDEEP.cdx", "CDXTIME.cdx", "DTMILLI.cdx", "IDXONE.cdx", "IDXONE.IDX", "LONGNAME.cdx", "RECNOTAG.cdx", "TAGCTX.cdx", "TAGGEN.cdx", "WGEN.cdx", "WSTR.cdx"];
+        ["CBCP1250.cdx", "CBCP1252.cdx", "CBCP850.cdx", "CDXBASE.cdx", "CDXCOLL.cdx", "CDXDEEP.cdx", "CDXTIME.cdx", "DTMILLI.cdx", "IDXONE.cdx", "IDXONE.IDX", "LONGNAME.cdx", "RECNOTAG.cdx", "RTCHILD.cdx", "RTGRAND.cdx", "TAGCTX.cdx", "TAGGEN.cdx", "WGEN.cdx", "WSTR.cdx"];
 
     [Fact]
     public void TheGateCoversEveryIndexInTheCorpus()
     {
         // Part of the gate rather than commentary: a data-driven suite that discovers nothing reports
         // success having proved nothing. Eleven files, and the two shapes of one tree among them.
-        AllIndexes().Should().HaveCount(16);
+        AllIndexes().Should().HaveCount(18);
     }
 
     [Theory]

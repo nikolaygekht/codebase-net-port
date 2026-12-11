@@ -278,7 +278,9 @@ Two of these are subtle enough to call out:
 - **`memcmp` of `FIELD4` prefixes is why `d4data.h:3602` orders a struct field.** The comment there
   reads "must be at last position due to `memcmp()` in `e4isTag()`". A C# port has no `memcmp` over
   a managed field descriptor and must define structural equality explicitly — over name, length,
-  decimals, type, offset and owning file — and must decide where promotion nodes sit in it. This is
+  decimals, type, offset and owning table — the handle, as `e4isTag` compares the `DATA4`
+  (r4log.c:176-190), so a second handle on one file is another table (step 015) — and must decide
+  where promotion nodes sit in it. This is
   a **sub-step 3/4 decision in step 010**, not a step-011 decision.
 
 ### 3.4 Which tags the optimizer will use at all

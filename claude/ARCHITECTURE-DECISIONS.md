@@ -3129,3 +3129,44 @@ after a relation positioned it gets the order both engines give.
 **Rejected — leaving the slave's selection alone:** a cleaner separation, but an answer neither engine
 gives for the same calls.
 
+
+---
+
+## ADR-92 — A table's alias can be changed, its own name always means itself, the API says parent and child, and a scan child needs a tag · accepted
+
+**Date.** 2026-12-10. Decided by the user while step 015 (`015-relation-tree`) was being designed.
+
+**Context.** ADR-89 refuses an alias that two open tables share wherever an expression names it, and a
+table's alias is the stem of the name it was opened by. A self-join needs a second handle on the same
+file (`RELATIONS.md` §2.2), so both handles carry the same alias and neither's fields could be named.
+And step 011's own-name qualification (`CDXEXPR->K_NUM`) would start failing whenever a second handle
+of that file is open. ADR-89 had deferred `d4aliasSet` "until something needs it"; this needs it.
+Separately, the reference crashes on a scan relation without a tag (`RELATIONS.md` §11.1), and the
+public API needed a vocabulary.
+
+**Decision.**
+
+- **`Table.Alias` can be set** (`d4aliasSet`). An alias already held by another open table of the same
+  engine is refused when assigned, as is a name the scanner could never match. The default, the stem,
+  may still collide between two handles of one file.
+- **A table's own name always means that table** in an expression compiled over it, whatever else is
+  open. The ambiguity refusal of ADR-89 applies only among the *other* open tables. (How a name is
+  resolved beyond that, including when the own file stem answers, is step 015's design and not this
+  decision: own alias, then the other aliases, then the own stem only where no alias matched.)
+- **The public API says parent and child**, as Visual FoxPro's `SET RELATION` does. The specs and the
+  ADRs keep CodeBase's master and slave.
+- **Setting a child's type to scan without a tag is refused** at once, with `ErrorCode.Relate`. The
+  reference has no answer to copy, only a null dereference.
+
+**Why.** Renaming is what both CodeBase and Visual FoxPro offer for a self-join, and the
+uniqueness-on-assignment rule keeps ADR-89's refusal from ever being the only way out. Own-name-wins
+keeps shipped behaviour. A refusal at the setter makes the state that crashes the reference
+impossible to write.
+
+**Consequence.** A caller who opens one file twice must rename one handle before naming the other's
+fields. `README.md`'s "Differences from CodeBase" lists the uniqueness check and the scan refusal.
+
+**Rejected — ADR-89 literally (ambiguous even for the own name):** it breaks shipped behaviour when a
+second handle is open. **Rejected — an alias fixed at open:** a second way to say the same thing, and
+the reference's own call is a setter. **Rejected — refusing a tagless scan only when navigating:**
+the error would surface far from its cause.

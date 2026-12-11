@@ -50,6 +50,16 @@ public enum ErrorCode
     Index = -310,
 
     /// <summary>
+    /// A tag's expression names a field of another table.
+    /// </summary>
+    /// <value>
+    /// The C library's [c]e4tagExpr[/c] (d4defs.h:1991). A tag's keys are built from its own table's
+    /// records alone, so its expression may qualify a field with its own table's name but not with
+    /// another open table's (e4parse.c:2383-2387).
+    /// </value>
+    TagExpression = -510,
+
+    /// <summary>
     /// A function's parameters are not separated by a comma.
     /// </summary>
     /// <value>

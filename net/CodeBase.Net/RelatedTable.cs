@@ -1,0 +1,122 @@
+using CodeBase.Net.Relations;
+
+namespace CodeBase.Net;
+
+/// <summary>
+/// A child table in a relation tree, with the expression and tag that relate it to its parent.
+///
+/// CodeBase's [c]RELATE4[/c] below the root. Made by
+/// [clink=CodeBase.Net.RelationNode.AddChild]AddChild[/clink].
+/// </summary>
+public sealed class RelatedTable : RelationNode
+{
+    private readonly Admission admitted;
+    private RelationType type = RelationType.Exact;
+    private MissingRecordAction missingRecord = MissingRecordAction.Blank;
+    private int matchLength;
+
+    internal RelatedTable(Table table, RelationNode parent, string parentExpression, Tag? childTag, Admission admitted)
+        : base(table)
+    {
+        Parent = parent;
+        ParentExpression = parentExpression;
+        ChildTag = childTag;
+        this.admitted = admitted;
+        matchLength = admitted.BaseMatchLength;
+    }
+
+    /// <summary>
+    /// Gets the node this table is related to.
+    /// </summary>
+    public RelationNode Parent { get; }
+
+    /// <summary>
+    /// Gets the relation this table belongs to.
+    /// </summary>
+    public Relation Relation => Parent.Root;
+
+    /// <inheritdoc/>
+    internal override Relation Root => Parent.Root;
+
+    /// <summary>
+    /// Gets the expression, over the parent table, whose value finds this table's record.
+    /// </summary>
+    public string ParentExpression { get; }
+
+    /// <summary>
+    /// Gets the tag the parent expression's value is sought in, or null where this table is related by record number.
+    /// </summary>
+    public Tag? ChildTag { get; }
+
+    /// <summary>
+    /// Gets or sets how this table's record is found from its parent's.
+    /// </summary>
+    /// <value>
+    /// [c]RelationType.Exact[/c] until set, as in CodeBase. Scanning needs a
+    /// tag; CodeBase accepts a tagless scan and then fails on a null pointer when it moves, so here the
+    /// setting is refused instead (ADR-92).
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of the enumeration's members.</exception>
+    /// <exception cref="CodeBaseException">
+    /// Scanning was asked for on a table related by record number ([c]ErrorCode.Relate[/c]).
+    /// </exception>
+    public RelationType Type
+    {
+        get => type;
+        set
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Not a relation type.");
+
+            if (value == RelationType.Scan && ChildTag is null)
+            {
+                throw new CodeBaseException(
+                    ErrorCode.Relate,
+                    $"The table '{Table.Alias}' is related by record number, and only a table related through a tag can be scanned.");
+            }
+
+            type = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets what happens when this table has no record matching its parent's.
+    /// </summary>
+    /// <value>
+    /// [c]MissingRecordAction.Blank[/c] until set, as in CodeBase.
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of the enumeration's members.</exception>
+    public MissingRecordAction MissingRecord
+    {
+        get => missingRecord;
+        set
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Not a missing-record action.");
+
+            missingRecord = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how many bytes of the parent expression's key are compared when this table's record is sought.
+    /// </summary>
+    /// <value>
+    /// CodeBase's [c]relate4matchLen[/c]. It starts at the longest the expression and the tag allow: the
+    /// expression's key length, one byte more where the expression cannot be null and the tag's keys can
+    /// (the sought key gains the null marker), but no longer than the tag's key. Without a tag it is the
+    /// expression's key length.
+    ///
+    /// Setting it stores at most that longest length, so reading it back says what was stored, which
+    /// may be less than what was set. Setting 0 or less restores the longest. A shorter length makes
+    /// the seek match on a prefix, which only character keys have.
+    /// </value>
+    /// <exception cref="CodeBaseException">
+    /// A length above 0 was set on a tag whose keys are not character ([c]ErrorCode.Relate[/c]).
+    /// </exception>
+    public int MatchLength
+    {
+        get => matchLength;
+        set => matchLength = RelationRules.MatchLength(value, admitted.BaseMatchLength, admitted.Tag);
+    }
+}

@@ -112,6 +112,18 @@ it in [the decision record](claude/ARCHITECTURE-DECISIONS.md):
 - **A query moves backwards without being asked to allow it** (ADR-90). CodeBase refuses
   `relate4skip` backwards unless `relate4skipEnable` was called (`relate4bottom` calls it); `Previous`
   and `Skip(-n)` here always move.
+- **An alias that two other open tables answer to is refused** where an expression names it (ADR-89).
+  CodeBase takes whichever of the two was opened first, so the same expression reads a different table
+  depending on the order of opening. Two handles of one file both start with the file's name as their
+  alias; give one of them another with `Table.Alias`.
+- **A table's own name always means that table, and a new alias must be free** (ADR-92). In an
+  expression over a table, its own alias — or its file's name, where no open table has that as its
+  alias — names its own fields, whatever else is open. Setting `Table.Alias` to a name another open
+  table of the engine has, in any case, or to anything but 1 to 32 letters, digits and underscores, is
+  refused; CodeBase's `d4aliasSet` accepts either.
+- **A relation by record number cannot be made a scan** (ADR-92). Setting `RelatedTable.Type` to
+  `Scan` on a child with no tag is refused at once; CodeBase accepts it and then dereferences a null
+  pointer when the relation moves.
 - **A query's `Bottom` that finds nothing sets `Eof`, in every path** (ADR-69). CodeBase returns end of
   file there too, but in two of its three paths leaves `relate4eof` false.
 - **Visual FoxPro's functions are understood** (ADR-43) — `ABS`, `ROUND`, `MOD`, `SQRT`, `LOWER`, `AT`,

@@ -163,7 +163,7 @@ public sealed class CodeBaseEngine : IDisposable
 
         // Opened outside the lock: reading a header is file I/O, and one slow open must not hold up
         // every other thread's open and close.
-        Table table = new(path, opener.Open(path), DefaultEncoding, ExpressionOptions, QueryTagScope, Forget);
+        Table table = new(path, opener.Open(path), DefaultEncoding, ExpressionOptions, QueryTagScope, this, Forget);
 
         lock (gate)
         {
@@ -226,6 +226,34 @@ public sealed class CodeBaseEngine : IDisposable
     /// <summary>
     /// Stops tracking a table that has closed itself.
     /// </summary>
+    /// <summary>
+    /// Gives a table a new alias, unless another table this engine has open already answers to it.
+    /// </summary>
+    /// <param name="table">The table being renamed.</param>
+    /// <param name="alias">The new alias, already checked as a name.</param>
+    /// <exception cref="ArgumentException">Another open table of this engine has the alias, in any case.</exception>
+    /// <value>
+    /// The check and the assignment happen under the engine's lock, so two tables renamed at once on
+    /// two threads cannot both take one name.
+    /// </value>
+    internal void Rename(Table table, string alias)
+    {
+        lock (gate)
+        {
+            foreach (Table other in open)
+            {
+                if (!ReferenceEquals(other, table) && string.Equals(other.Alias, alias, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException(
+                        $"Another open table, '{other.Path}', already answers to the alias '{alias}'.",
+                        nameof(alias));
+                }
+            }
+
+            table.AssignAlias(alias);
+        }
+    }
+
     private void Forget(Table table)
     {
         lock (gate)

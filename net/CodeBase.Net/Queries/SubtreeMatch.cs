@@ -13,7 +13,8 @@ namespace CodeBase.Net.Queries;
 ///
 /// The reference does the field half of this with a memcmp over a record layout, which is why one of
 /// its structure fields carries a comment ordering it last. There is no such trick here, so what
-/// makes two field references the same is stated: the same name, width, decimals, type and offset.
+/// makes two field references the same is stated: the same table, and the same name, width, decimals,
+/// type and offset.
 ///
 /// Governing specification: QUERY-OPTIMIZER.md section 3.3.
 /// </summary>
@@ -64,7 +65,7 @@ internal static class SubtreeMatch
         if ((a.Field is null) != (b.Field is null))
             return false;
 
-        if (a.Field is not null && !SameField(a.Field.Value.Definition, b.Field!.Value.Definition))
+        if (a.Field is FieldReference left && b.Field is FieldReference right && !SameField(left, right))
             return false;
 
         if ((a.Constant is null) != (b.Constant is null))
@@ -88,12 +89,19 @@ internal static class SubtreeMatch
     /// Decides whether two field references name the same field of the same table.
     /// </summary>
     /// <value>
-    /// The table is not part of it because this port opens one table per expression, so two field
-    /// definitions that agree on all five of these came from the same descriptor. The reference has
-    /// to check the owning file as well, because a filter there may name a field of a related table
-    /// and a tag over that table's field must not be allowed to answer it.
+    /// The table first: a field of another table is another field, however alike the two look, or a
+    /// tag over this table's field would answer a term over the other's from an index that never saw
+    /// it (r4log.c:176-190, ADR-89). The owner is a handle compared by reference, so a second handle on
+    /// the same file is another table too. A field of the compiling table has no owner, and both the
+    /// filter and the tag are compiled over the same table, so two such fields share it.
     /// </value>
-    private static bool SameField(FieldDefinition a, FieldDefinition b) =>
+    private static bool SameField(FieldReference left, FieldReference right) =>
+        ReferenceEquals(left.Foreign, right.Foreign) && SameDefinition(left.Definition, right.Definition);
+
+    /// <summary>
+    /// Decides whether two field definitions describe the same field of one table.
+    /// </summary>
+    private static bool SameDefinition(FieldDefinition a, FieldDefinition b) =>
         a.Length == b.Length
         && a.Decimals == b.Decimals
         && a.Type == b.Type

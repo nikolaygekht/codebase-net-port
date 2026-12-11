@@ -40,6 +40,7 @@ internal sealed class ExpressionParser
 
     private readonly string source;
     private readonly IReadOnlyList<ExpressionToken> tokens;
+    private readonly CodeBaseException? scanFailure;
     private readonly IFieldMetadata fields;
     private readonly Encoding encoding;
     private readonly List<ExpressionNode> nodes = [];
@@ -49,18 +50,50 @@ internal sealed class ExpressionParser
     private ExpressionParser(
         string source,
         IReadOnlyList<ExpressionToken> tokens,
+        CodeBaseException? scanFailure,
         IFieldMetadata fields,
         Encoding encoding)
     {
         this.source = source;
         this.tokens = tokens;
+        this.scanFailure = scanFailure;
         this.fields = fields;
         this.encoding = encoding;
     }
 
-    private bool AtEnd => position >= tokens.Count;
+    /// <summary>
+    /// Gets a value indicating whether the tokens have run out, and raises the scanner's failure where they ran out because of it.
+    /// </summary>
+    /// <value>
+    /// The reference scans and parses in one pass, so a name is resolved before the scanner reads what
+    /// follows it: [c]NOSUCH.P_TEXT[/c] fails on the unknown field (-210), not on the dot after it. Here
+    /// the scanner runs first, so its failure is held back and raised only when the parser reaches the
+    /// place it failed at, which gives the reference's order.
+    /// </value>
+    private bool AtEnd
+    {
+        get
+        {
+            if (position < tokens.Count)
+                return false;
 
-    private ExpressionToken Current => tokens[position];
+            if (scanFailure is not null)
+                throw scanFailure;
+
+            return true;
+        }
+    }
+
+    private ExpressionToken Current
+    {
+        get
+        {
+            if (position >= tokens.Count && scanFailure is not null)
+                throw scanFailure;
+
+            return tokens[position];
+        }
+    }
 
     /// <summary>
     /// Parses an expression.
@@ -84,9 +117,14 @@ internal sealed class ExpressionParser
         IReadOnlyCollection<string>? aliases = null,
         Encoding? encoding = null)
     {
-        IReadOnlyList<ExpressionToken> tokens = ExpressionLexer.Tokenize(text, aliases, fields.LongFieldNames);
-        ExpressionParser parser = new(text, tokens, fields, encoding ?? Encoding.Latin1);
+        (IReadOnlyList<ExpressionToken> tokens, CodeBaseException? scanFailure) =
+            ExpressionLexer.TokenizeUntilFailure(text, aliases, fields.LongFieldNames, fields.LongFieldNamesFor);
+        ExpressionParser parser = new(text, tokens, scanFailure, fields, encoding ?? Encoding.Latin1);
         parser.ParseExpression();
+
+        if (scanFailure is not null)
+            throw scanFailure;
+
         return new ParsedExpression(text, parser.Finish());
     }
 

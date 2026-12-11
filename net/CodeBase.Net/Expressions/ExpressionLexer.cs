@@ -31,6 +31,7 @@ internal sealed class ExpressionLexer
 
     private readonly string text;
     private readonly IReadOnlyCollection<string> aliases;
+    private readonly Func<string, bool>? longFieldNamesFor;
     private readonly bool longFieldNames;
 
     private int position;
@@ -52,8 +53,10 @@ internal sealed class ExpressionLexer
     /// </value>
     private bool parameterStart;
 
-    private ExpressionLexer(string text, IReadOnlyCollection<string> aliases, bool longFieldNames)
+    private ExpressionLexer(
+        string text, IReadOnlyCollection<string> aliases, bool longFieldNames, Func<string, bool>? longFieldNamesFor)
     {
+        this.longFieldNamesFor = longFieldNamesFor;
         this.text = text;
         this.aliases = aliases;
         this.longFieldNames = longFieldNames;
@@ -74,6 +77,10 @@ internal sealed class ExpressionLexer
     /// followed by whatever the qualifier's punctuation turns out to be.
     /// </param>
     /// <param name="longFieldNames">Whether the table the expression is over holds long field names.</param>
+    /// <param name="longFieldNamesFor">
+    /// Whether the table a qualifier names holds long field names, for a name qualified by another
+    /// table's alias; null where every qualifier names the expression's own table.
+    /// </param>
     /// <returns>The tokens, in order.</returns>
     /// <exception cref="CodeBaseException">
     /// The text is not something the reference implementation would have scanned. The message names
@@ -82,16 +89,51 @@ internal sealed class ExpressionLexer
     public static IReadOnlyList<ExpressionToken> Tokenize(
         string text,
         IReadOnlyCollection<string>? aliases = null,
-        bool longFieldNames = false)
+        bool longFieldNames = false,
+        Func<string, bool>? longFieldNamesFor = null)
     {
-        ExpressionLexer lexer = new(text, aliases ?? [], longFieldNames);
+        ExpressionLexer lexer = new(text, aliases ?? [], longFieldNames, longFieldNamesFor);
         return lexer.Run();
     }
 
-    private List<ExpressionToken> Run()
+    /// <summary>
+    /// Scans an expression as far as it can be scanned, and says why it stopped where it did not reach the end.
+    /// </summary>
+    /// <param name="text">The expression's text.</param>
+    /// <param name="aliases">The table aliases a field reference may be qualified by.</param>
+    /// <param name="longFieldNames">Whether the table the expression is over holds long field names.</param>
+    /// <param name="longFieldNamesFor">Whether the table a qualifier names holds long field names.</param>
+    /// <returns>
+    /// The tokens scanned before any failure, and the failure, or null where the whole text scanned.
+    /// </returns>
+    /// <value>
+    /// For the parser, which raises the failure when it reaches that point and not before, so that a
+    /// name earlier in the text is resolved first, as in the reference's single pass.
+    /// </value>
+    public static (IReadOnlyList<ExpressionToken> Tokens, CodeBaseException? Failure) TokenizeUntilFailure(
+        string text,
+        IReadOnlyCollection<string>? aliases,
+        bool longFieldNames,
+        Func<string, bool>? longFieldNamesFor)
     {
+        ExpressionLexer lexer = new(text, aliases ?? [], longFieldNames, longFieldNamesFor);
         List<ExpressionToken> tokens = [];
 
+        try
+        {
+            lexer.Run(tokens);
+            return (tokens, null);
+        }
+        catch (CodeBaseException failure)
+        {
+            return (tokens, failure);
+        }
+    }
+
+    private List<ExpressionToken> Run() => Run([]);
+
+    private List<ExpressionToken> Run(List<ExpressionToken> tokens)
+    {
         while (true)
         {
             if (valueExpected)
@@ -377,7 +419,8 @@ internal sealed class ExpressionLexer
             length = position - start;
         }
 
-        if (length > ShortFieldNameLength && !longFieldNames)
+        bool longNamesHere = alias is not null && longFieldNamesFor is not null ? longFieldNamesFor(alias) : longFieldNames;
+        if (length > ShortFieldNameLength && !longNamesHere)
             throw Failure(ErrorCode.UnrecognizedValue, "a field name is longer than ten characters");
 
         Emit(tokens, ExpressionTokenKind.FieldName, text.Substring(start, length), alias: alias);
